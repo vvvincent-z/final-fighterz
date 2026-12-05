@@ -1,6 +1,14 @@
 # 课程下载与救驾的集成边界
 
-Final Fighterz 复用[救驾](https://github.com/jiujiastudy/jiujiastudy)已有的登录与教学平台访问能力，再接入指定课程的资料下载和本地考试复习。它没有重新实现一套学校登录系统，也不要求用户再装救驾的完整学习 skill。
+Final Fighterz 复用[救驾](https://github.com/jiujiastudy/jiujiastudy)已有的登录与教学平台访问能力，再接入指定课程或明确选择的全部课程下载，以及本地考试复习。它没有重新实现一套学校登录系统，也不要求用户再装救驾的完整学习 skill。
+
+## 首装应完成的体验
+
+安装后，在同一对话继续用户的课程目标：只在未知时要网站网址，自己识别平台；无可用认证时打开原网页登录窗口；登录确认后读取实际课程，下载用户指定课程或明确选择的全部课程；有复习目标时自动接着盘点、选择复习类型并生成资料。纯下载请求只交付本地原件位置。
+
+这部分参考了上游安装包的设置说明与已有使用流程，但不把某所学校、某种校园登录或固定课程数量写成默认条件。用户提供缺少的网址、完成必要登录，并在需要时选课程或目录；环境与必要依赖由助手处理。
+
+目标体验与验证证据分开：上游记录里的顺利使用不能证明本项目已经完成同一所学校的端到端验证，离线模拟也不能证明校园 SSO。
 
 ## 复用什么，项目负责什么
 
@@ -11,9 +19,9 @@ Final Fighterz 复用[救驾](https://github.com/jiujiastudy/jiujiastudy)已有�
 | Moodle 访问 | 复用上游 `MoodleClient` 及相关会话支持 |
 | 已有课程信息 | 读取现有 profile 的课程元信息，保留已有课程代码、名称与目录对应关系 |
 | Moodle 课程结构 | 复用上游课程枚举和结构解析，而不是把这些能力描述成项目从零开发 |
-| 指定课程与本地复习 | 本项目选择唯一课程、接入下载、记录获取覆盖与缺口，然后进入本地资料盘点和复习流程 |
+| 课程选择与本地复习 | 本项目选择唯一课程，或处理用户明确要求的全部课程，记录每课获取覆盖与缺口，再按请求进入本地复习 |
 
-项目不注册或路由到上游学习 skill，不调用完整首次使用流程，也不增加周报、deadline 或学习计划。本次集成修复聚焦代码版本与登录状态两个接缝，已有下载行为和已验证的 PDF/复习流程保持原有范围。
+项目不注册或路由到上游学习 skill，不调用完整首次使用流程，也不增加周报、雷达、deadline 或学习计划。高层下载入口串起既有登录与下载行为；已验证的 PDF/复习流程保持原有范围。
 
 ## 固定代码与复用 profile 分开处理
 
@@ -21,38 +29,61 @@ Final Fighterz 复用[救驾](https://github.com/jiujiastudy/jiujiastudy)已有�
 
 开发者仍可显式使用 `--backend-dir` 或 `EXAM_REVIEW_BACKEND` 指向其他代码。这个覆盖不代表该代码经过固定版本验证，不作为普通用户的默认安装步骤。
 
-已有救驾 profile 中的配置、课程元信息和会话仍可复用，不需要因为代码缓存独立而重新登录。复用时不迁移或改写其配置与课程元信息。用户明确发起登录时，上游登录模块会更新所选 profile 的会话，因此“复用配置”不等于承诺登录过程零写入。没有可用配置时才通过本项目的 `setup --site URL` 建立专用档案。
+已有救驾 profile 中的配置、课程元信息和会话优先复用，不需要因为代码缓存独立而重新登录。复用时不迁移或改写其配置与课程元信息。必要登录由高层入口发起，上游模块会更新所选 profile 的会话，因此“复用配置”不等于承诺登录过程零写入。没有可用配置时，`download --site URL` 通过本项目连接模块建立专用档案；低层 `setup` 保留作诊断入口。
 
 令牌和会话不进入复习文档、命令参数、示例或仓库。Canvas token 替代路径通过 `backend token-set` 的 stdin 接收；它不适用于 Moodle。
 
-## 登录必须完成状态闭环
+## 高层下载入口与登录闭环
 
-在仓库目录运行时，命令入口是：
+在仓库目录运行时，普通入口是：
 
 ```text
-python skills/final-fighterz/scripts/exam_review.py backend info
-python skills/final-fighterz/scripts/exam_review.py backend login
+python skills/final-fighterz/scripts/exam_review.py download
 ```
 
-`backend login` 调用上游登录流程。如果返回 `waiting`，用户需要在学校登录窗口完成登录；助手等待用户返回，不能把“窗口已打开”或进程正常返回当作认证成功，也不反复启动窗口。
+| 可选参数 | 使用条件 |
+| --- | --- |
+| `--site URL` | 已提供或在未知时询问得到的课程网站网址；平台自动识别 |
+| `--course NAME` | 用户指定的课程代码或名称 |
+| `--all-courses` | 用户明确要求全部课程时使用，不因课程有多门就自动启用 |
+| `--destination ROOT` | 用户选择的资料根目录，每课仍有独立子目录 |
+| `--home` / `--backend-dir` | 指定档案或显式开发依赖覆盖，普通用户不必配置 |
 
-用户返回后，继续：
+先复用已有认证；没有可用认证时自动调用上游浏览器登录。高层返回 `awaiting_login`（底层登录可能为 `waiting`）时，用户在该学校登录窗口自己完成账号、密码和必要验证。助手等待用户返回，不把窗口打开或进程返回当作成功，也不反复索要 Canvas token。Token 仅是用户明确选择的替代路径。
+
+用户说“已登录”后，助手先执行：
 
 ```text
 python skills/final-fighterz/scripts/exam_review.py backend login-check
-python skills/final-fighterz/scripts/exam_review.py backend courses
-python skills/final-fighterz/scripts/exam_review.py sync --course "COURSE"
 ```
 
-只有 `login-check` 调用上游 `cc_session.check` 后确认认证成功（上游状态为 `ok`/`done`，包装结果 `authenticated=true`），才继续课程列表和同步。仍在等待或失败时，保留实际状态并说明下一步；不凭 cookie 文件存在判断登录成功。
+确认认证成功（上游 `cc_session.check` 状态为 `ok`/`done`，包装结果 `authenticated=true`）后，带着原来的 `download` 参数继续。课程、全部课程要求、目录和档案不丢失，不要求用户从头配置。仍在等待或失败时保留实际状态，不凭 cookie 文件存在判断成功。
+
+已指定课程就直接匹配；有多门课且未指定范围时，才显示实际课程表，询问选一门还是全部。目标目录默认为已有档案的 root；新档案使用上游 `desktop_dir` 识别系统实际桌面，在其中建立 `FinalFighterz`，包含 Windows/OneDrive 重定向。`--destination ROOT` 指定资料根目录，课程使用各自安全代码子文件夹。低层 `sync --output-dir DIR` 则把 `DIR` 作为单课根目录，原件放在 `DIR/课件/exam-review-sync/<snapshot>`，返回 `course_dir=DIR`；后续盘点这个返回位置，避免指定下载目录后漏源。
 
 包装器提供的动作叫 `backend login-check`，不要把上游说明中的 `login --check` 原样交给包装器执行。安装后的命令路径从 skill 实际目录解析，不要求用户回到原仓库。
 
 如果登录报告 `dependency_commands`，助手先检查可复用的运行库，再补充 Playwright、Chromium 等必要登录依赖，不安装整个上游依赖集合。
 
+`sync --course NAME` 仍保留为低层单课程下载接口。普通首装优先使用 `download`，使网站、登录、课程选择与重试状态都围绕同一个目标继续。有复习要求时，下载就绪后自动进入本地盘点与既有复习流程，不在“下载完成”处结束任务。
+
+| 高层状态 | 助手的下一步 |
+| --- | --- |
+| `needs_site` | 只询问缺少的网站网址，保留其余要求 |
+| `awaiting_login` | 等用户登录，检查成功后带原参数继续 |
+| `needs_course_selection` | 用实际课程表让用户选一门或全部 |
+| `downloaded` | 核查每课路径与覆盖，进入复习或交付纯下载结果 |
+| `partial` | 保留每课缺口，补充资料或按用户明确缩小的范围继续 |
+
+认证异常由 worker 标为 `needs_login`、`recover_with=login`。连接失败 `connection_error` 和无权限 `access_denied` 按各自原因报告，不反复启动登录流程。缺依赖仍通过返回的 `dependency_commands` 处理。
+
+## 下载执行方式
+
+当前不实现独立的后台队列或常驻下载 worker，也不声称暴露上游 `--background` 行为。下载可在前台或宿主的异步执行中运行；助手在等待期间汇报实际状态，完成后核对结果。工具返回“仍在运行”不能表述成已转入后台或下载已经完成。
+
 ## 下载覆盖边界
 
-课程下载的覆盖与缺口以 `sync` 实际返回的 `complete`、`coverage`、`errors`、`warnings` 为准，结果保存在课程目录的 `.exam-review/acquisition.json`，后续复习 handoff 会携带这个状态。
+课程下载的覆盖与缺口以实际返回的每课结果为准，包括低层 `sync` 的 `complete`、`coverage`、`errors`、`warnings`。结果保存在各课程目录的 `.exam-review/acquisition.json`，后续复习 handoff 会携带这个状态。全选课程也不能把某门课失败隐藏在一个总成功提示中。
 
 Canvas 外部工具、交互内容、权限锁定或失败请求不能当作已获得资料。Moodle 当前不完整覆盖所有课程文本与活动，始终报告全课程覆盖不完整；用户可以补充资料，也可以明确选择已下载文件范围继续，助手保留这个决定和覆盖说明。
 

@@ -5,6 +5,7 @@ import sys
 import tempfile
 import types
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -333,6 +334,41 @@ class ConnectionTests(unittest.TestCase):
         self.assertTrue(context.is_v1)
         self.assertEqual((self.home / "config.json").read_bytes(), before)
         self.assertFalse((self.home / "state.json").exists())
+
+    def test_missing_authentication_has_structured_browser_recovery(self):
+        reply = connect.failure_reply(connect.LoginRequired('synthetic missing credentials'))
+        self.assertEqual(reply['state'], 'needs_login')
+        self.assertEqual(reply['recover_with'], 'login')
+        expired = type('CanvasAuthError', (Exception,), {})('fixture secret must not be shown')
+        self.assertEqual(connect.failure_reply(expired)['recover_with'], 'login')
+        self.assertNotIn('fixture secret', json.dumps(connect.failure_reply(expired)))
+
+    def test_http_and_network_failures_do_not_all_restart_login(self):
+        for status in (403, 404, 429, 500, 503):
+            error = urllib.error.HTTPError('https://school.example.invalid', status, 'fixture', {}, None)
+            reply = connect.failure_reply(error)
+            self.assertNotIn('recover_with', reply)
+            self.assertEqual(reply['http_status'], status)
+            error.close()
+        for error in (urllib.error.URLError('fixture network failure'), TimeoutError()):
+            self.assertEqual(connect.failure_reply(error)['state'], 'connection_error')
+
+    def test_token_401_recovers_with_browser_but_unclassified_session_401_is_preserved(self):
+        error = urllib.error.HTTPError('https://school.example.invalid', 401, 'fixture', {}, None)
+        self.assertEqual(connect.failure_reply(error)['recover_with'], 'login')
+        error.final_fighterz_session_based = True
+        self.assertNotIn('recover_with', connect.failure_reply(error))
+        error.close()
+
+    def test_default_materials_root_uses_the_upstream_real_desktop(self):
+        paths = types.ModuleType('cc_paths')
+        paths.desktop_dir = Mock(return_value=str(self.root / 'OneDrive Desktop'))
+        with patch.dict(sys.modules, {'cc_host': self.host_module(('canvas', 'https://canvas.example.invalid')),
+                                      'cc_paths': paths}):
+            connect.setup(self.home, self.args(root=None))
+        saved = json.loads((self.home / 'config.json').read_text(encoding='utf-8'))
+        self.assertEqual(Path(saved['root']), self.root / 'OneDrive Desktop' / 'FinalFighterz')
+        paths.desktop_dir.assert_called_once_with()
 
 
 if __name__ == "__main__":

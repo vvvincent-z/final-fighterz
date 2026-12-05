@@ -16,6 +16,7 @@ Run the helper's actual `--help` before choosing unfamiliar arguments. Its respo
 
 | Command | Purpose | What it does not establish |
 | --- | --- | --- |
+| `download` | Preserve the first-run loop through optional site setup, browser login, course selection, and selected/all-course acquisition | That waiting for login or downloading some files means acquisition is complete |
 | `doctor` | Inspect configuration and available tools | That every source is readable |
 | `bootstrap` | Cache a pinned download adapter and verify its SHA256; `--archive PATH` supports its matching offline archive | That website login is complete |
 | `setup --site URL` | Create the selected supported website connection | That course files were downloaded |
@@ -30,6 +31,10 @@ Run the helper's actual `--help` before choosing unfamiliar arguments. Its respo
 
 Read command results and failures. Use the returned paths and supported configuration instead of inventing another directory layout. `sync` refreshes the course list and selects one course; inspect `complete`, `coverage`, `errors`, `warnings`, and `course_dir`. Its status is retained in `.exam-review/acquisition.json`. `prepare` writes a manifest and brief carrying the acquisition status and reader gaps; these are not completed teaching material. `--exclude-source PATH` is available only for the user's explicit scope reduction. Keep tokens and connection secrets outside prompts, source indexes, examples, logs shown to the user, and generated review documents. For `backend token-set`, use stdin and avoid echoing the token.
 
+Prefer `download` for ordinary website-backed requests. It accepts optional `--site URL`, `--course NAME`, `--all-courses`, `--destination ROOT`, `--home`, and `--backend-dir`. Ask for a URL only when none is known, and detect the platform. Reuse existing authentication; without usable authentication, start the original browser login instead of repeatedly asking for a token. Token authentication is an explicitly chosen Canvas alternative.
+
+An explicit course needs no second selection prompt. If several courses are available without a selected scope, show the actual course table and ask for one or all; use `--all-courses` only for an explicit all-course request. `--destination` denotes a materials root containing independent course subfolders. New profiles default to `FinalFighterz` under the real Desktop via upstream `desktop_dir`, including OneDrive redirection; existing profile roots are reused unless the user specifies a destination.
+
 Browser login may return `dependency_commands` for missing Playwright/Chromium and necessary companion packages. Reuse available host libraries when the helper can use them; otherwise install only those missing login dependencies and retry. Do not install every upstream package. The CLI configures UTF-8 output itself.
 
 ## Source acquisition versus review content
@@ -40,7 +45,17 @@ Website access is used to obtain the user's selected course files through an aut
 
 The integration reuses upstream `cc_session`, the Canvas session/token clients, `moodle_api.MoodleClient`, existing course metadata helpers, and Moodle structure parsing. The project supplies the selected-course orchestration and local review boundary; it does not claim those reused capabilities as new implementations.
 
-When `backend login` returns `waiting`, the user completes the login in the school window. After the user returns, call `backend login-check` and confirm `ok`/`done` before `backend courses` or `sync`. Continue waiting or report the actual login problem if it is not authenticated. Do not pass an upstream `login --check` instruction directly to the wrapper; `login-check` is its supported action.
+When `download` returns `awaiting_login`, or `backend login` returns `waiting`, the user completes login in the original school window. After the user returns, call `backend login-check` for the same profile, confirm `ok`/`done`, then rerun `download` with the retained original arguments. Continue waiting or report the actual login problem if unauthenticated. Do not pass upstream `login --check` directly to the wrapper; `login-check` is its supported action.
+
+If the adapter reports `no_window`, or the user cannot see the window after checking the taskbar, use the host's normal permission mechanism to rerun the same login command on the visible desktop, preserving `--home` and the adapter. Explain that the school login window needs to be visible. Do not change global permission settings or substitute another browser whose session the adapter cannot read.
+
+The other high-level states are `needs_site`, `needs_course_selection`, `downloaded`, and `partial`; follow their actual missing information, saved per-course paths, and gaps. Worker `needs_login`/`recover_with=login` is an authentication recovery; `connection_error` or `access_denied` should not trigger a repeated-login loop.
+
+For low-level `sync --output-dir DIR`, `DIR` is the course source root and returned `course_dir`, with raw materials inside `课件/exam-review-sync/<snapshot>`. High-level `download --destination ROOT` creates independent safe course-code subfolders beneath the root. Inventory each returned course root so explicit destinations remain included in review evidence.
+
+After an installation-plus-review request, continue in the same conversation to inventory, review-type resolution, and the actual review. For a download-only request, stop at the saved originals. The user should not have to perform Python/environment setup manually when the assistant can resolve the missing necessary dependency through available host mechanisms.
+
+No standalone download queue or worker is exposed by this project. Use foreground or host-supported asynchronous execution and report observed progress. Do not claim that a command is downloading in the background merely because the tool yielded a running session.
 
 | Platform | Current acquisition scope | Coverage boundary |
 | --- | --- | --- |

@@ -131,6 +131,20 @@ class BackendTests(unittest.TestCase):
             self.assertEqual(first["course_dir"], second["course_dir"])
             self.assertTrue(all(Path(r["saved"]).is_file() for r in first["downloaded"]))
 
+    def test_requested_destination_is_the_review_source_root_and_keeps_snapshots(self):
+        with temporary_directory() as tmp:
+            root = Path(tmp)
+            ctx = FakeContext(root / 'old-profile-root', FakeAPI(routes()))
+            destination = root / 'chosen root' / 'MATH101'
+            first = backend.sync_course(ctx, 'MATH101', output_dir=destination)
+            original = {r['saved']: Path(r['saved']).read_bytes() for r in first['downloaded']}
+            second = backend.sync_course(ctx, 'MATH101', output_dir=destination)
+            self.assertEqual(first['course_dir'], str(destination.resolve()))
+            self.assertTrue(Path(first['download_dir']).is_relative_to(destination.resolve()))
+            self.assertNotEqual(first['download_dir'], second['download_dir'])
+            self.assertEqual(original, {p: Path(p).read_bytes() for p in original})
+            self.assertFalse((root / 'old-profile-root').exists())
+
     def test_external_link_marks_coverage_incomplete(self):
         data = routes()
         data["/api/v1/courses/7/assignments?per_page=100"] = [{"id": 19, "name": "Practice",

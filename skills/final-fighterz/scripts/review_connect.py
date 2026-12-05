@@ -10,7 +10,12 @@ import os
 from pathlib import Path
 import re
 import sys
+import urllib.error
 from urllib.parse import urlsplit
+
+
+class LoginRequired(ValueError):
+    """The current school's profile needs authentication, not reconfiguration."""
 
 
 def choose_home(override=None):
@@ -45,10 +50,10 @@ def isolate_token(home, config):
     def token():
         path = home / 'canvas-token'
         if not path.is_file():
-            raise ValueError('当前学校尚未登录：请运行 backend login，或将 Canvas token 通过标准输入交给 backend token-set。')
+            raise LoginRequired('当前学校尚未登录：请运行 backend login；Canvas token 也可作为用户主动选择的替代方式。')
         binding = home / 'token-host.json'
         if not binding.is_file() or json.loads(binding.read_text(encoding='utf-8')).get('host') != config.get('canvas_host'):
-            raise ValueError('token 与当前学校网址不匹配，请为当前学校重新登录或保存 token。')
+            raise LoginRequired('token 与当前学校网址不匹配，请为当前学校重新登录或保存 token。')
         return path.read_text(encoding='utf-8').strip()
     cc_token.token = token
 
@@ -91,7 +96,7 @@ class DownloadContext:
             platform = self.cfg.get('lms', 'canvas')
             if platform == 'moodle':
                 if not cc_session.has_login(self.home):
-                    raise ValueError('请先运行 backend login 登录 Moodle。')
+                    raise LoginRequired('请先运行 backend login 登录 Moodle。')
                 import moodle_api
                 self._api = moodle_api.MoodleClient(host, self.home)
             elif platform == 'canvas':
@@ -138,9 +143,14 @@ def setup(home, args):
         if current.get('canvas_host', '').rstrip('/') != base:
             raise ValueError('当前档案属于另一学校；请用 --home 指定新的档案目录，不覆盖已有登录。')
         return connection_info(home, current)
+    if args.root:
+        materials_root = Path(args.root).expanduser().resolve()
+    else:
+        from cc_paths import desktop_dir
+        materials_root = Path(desktop_dir()) / 'FinalFighterz'
     config = {'schema_version': 3, 'exam_review_profile': True, 'lms': kind, 'canvas_host': base,
               'courses': [], 'course_tz': 'UTC', 'user_tz': 'auto',
-              'root': str(Path(args.root).expanduser().resolve() if args.root else Path.home() / 'FinalFighterz'),
+              'root': str(materials_root),
               'materials': {'auto_download': False, 'max_mb': 100}}
     save_json(home / 'config.json', config)
     return connection_info(home, config)
@@ -181,6 +191,11 @@ def list_courses(home, config):
             save_json(home / 'config.json', config)
         return {'home': str(home), 'courses': courses, 'profile_updated': bool(config.get('exam_review_profile')),
                 'warnings': ['Moodle课程列表采用兼容回退，覆盖需核实。'] if config.get('lms') == 'moodle' and fell_back else []}
+    except urllib.error.HTTPError as exc:
+        # Session clients already translate genuine login failures. Preserve an
+        # unclassified 401 instead of overriding their more precise decision.
+        exc.final_fighterz_session_based = type(api).__name__ in ('SessionCanvas', 'MoodleClient')
+        raise
     finally:
         close = getattr(api, 'close', None)
         if close:
@@ -215,7 +230,7 @@ def login_reply(raw, home, config):
         message, action = '保存的登录已失效，需要重新登录。', 'backend login'
     elif state == 'no_window':
         message = '当前环境未能显示登录窗口，尚未登录。'
-        action = '确认当前宿主能显示登录窗口后运行 backend login；不要改用其他浏览器保存会话。'
+        action = '按宿主正式权限机制，在可见桌面运行同一 backend login 并保留 --home；不要改用其他浏览器保存会话。'
     elif state in ('closed', 'timeout'):
         message, action = '登录窗口已关闭或等待超时，登录尚未完成。', 'backend login'
     elif state == 'failed':
@@ -280,6 +295,26 @@ def execute(args):
     raise ValueError('未知连接动作。')
 
 
+def failure_reply(exc):
+    """Classify recovery without returning exception text containing auth data."""
+    status = exc.code if isinstance(exc, urllib.error.HTTPError) else None
+    result = {'error_type': type(exc).__name__, 'exit_code': 2}
+    if status is not None:
+        result['http_status'] = status
+    if isinstance(exc, LoginRequired) or type(exc).__name__ == 'CanvasAuthError' or (status == 401 and not getattr(exc, 'final_fighterz_session_based', False)):
+        return {**result, 'state': 'needs_login', 'recover_with': 'login',
+                'error': '当前学校连接尚未登录或登录已失效，请使用网页登录。', 'next_action': 'backend login'}
+    if status in (403, 404):
+        return {**result, 'state': 'access_denied', 'error': '学校拒绝访问当前课程资源或资源不存在，请核对访问权限。'}
+    if type(exc).__name__ == 'LoginUnavailable':
+        return {**result, 'state': 'browser_unavailable', 'error': '专用登录浏览器未能启动，请检查可见窗口和浏览器依赖。',
+                'next_action': '保留当前档案，解决浏览器启动问题后运行 backend login。'}
+    if status == 429 or (status is not None and status >= 500) or isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError)):
+        return {**result, 'state': 'connection_error', 'error': '学校网站暂时无法连接或服务返回错误；保留现有登录后重试。'}
+    message = str(exc) if isinstance(exc, ValueError) else '连接未完成：请核对平台和下载适配器依赖；学校资料尚未同步。'
+    return {**result, 'state': 'connection_error', 'error': message}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--backend-dir', required=True)
@@ -295,9 +330,7 @@ def main():
             result = execute(args)
         code = int(result.get('exit_code', 0))
     except Exception as exc:
-        # Do not repeat network exceptions that can contain signed URLs or tokens.
-        message = str(exc) if isinstance(exc, ValueError) else '连接未完成：请核对平台、登录和下载适配器依赖；学校资料尚未同步。'
-        result, code = {'error': message, 'error_type': type(exc).__name__, 'exit_code': 2}, 2
+        result, code = failure_reply(exc), 2
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
     return code
 

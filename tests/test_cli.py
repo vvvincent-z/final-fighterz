@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "final-fighterz" / "scripts"
 SPEC = importlib.util.spec_from_file_location("exam_review_cli_tests", SCRIPTS / "exam_review.py")
@@ -41,6 +42,18 @@ class CLITests(unittest.TestCase):
         source_id = manifest["selected_source_ids"][0]
         path.write_text(f"Review [$placeholder$]\nSupported concept [{source_id}:{location}]\n", encoding="utf-8")
         return path
+
+    def test_selected_sync_records_acquisition_in_the_requested_source_root(self):
+        destination = self.course.parent / 'chosen download root' / 'EEE101'
+        payload = {'course_dir': str(destination.resolve()), 'complete': True, 'downloaded': [], 'exit_code': 0}
+        courses = [{'id': 7, 'code': 'EEE101', 'name': 'Circuits'}]
+        with patch.object(cli, 'run_worker', return_value=payload) as run:
+            result = cli.sync_selected(Path('fixture-adapter'), 'fixture-profile', '7', courses, destination)
+        self.assertEqual(result['course_dir'], str(destination.resolve()))
+        self.assertTrue((destination / '.exam-review' / 'acquisition.json').is_file())
+        self.assertFalse((self.course / '.exam-review' / 'acquisition.json').exists())
+        flags = run.call_args.args[2]
+        self.assertEqual(flags[flags.index('--output-dir') + 1], str(destination.resolve()))
 
     def test_prepare_creates_index_text_and_brief_without_claiming_finished_review(self):
         (self.course / "lecture-copy.md").write_bytes((self.course / "lecture.md").read_bytes())

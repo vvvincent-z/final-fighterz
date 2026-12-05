@@ -65,10 +65,14 @@ def sync(args):
     courses = connect(backend, 'courses', info['home'])
     if courses.get('exit_code'):
         return courses
-    flags = ['--home', info['home'], '--course', args.course,
-             '--courses-json', json.dumps(courses['courses'], ensure_ascii=False)]
-    if args.output_dir:
-        flags += ['--output-dir', str(Path(args.output_dir).expanduser().resolve())]
+    return sync_selected(backend, info['home'], args.course, courses['courses'], args.output_dir)
+
+
+def sync_selected(backend, home, query, courses, output_dir=None):
+    flags = ['--home', str(home), '--course', str(query),
+             '--courses-json', json.dumps(courses, ensure_ascii=False)]
+    if output_dir:
+        flags += ['--output-dir', str(Path(output_dir).expanduser().resolve())]
     result = run_worker('review_backend.py', backend, flags, timeout=1800)
     # Save acquisition gaps alongside the source root so later preparation cannot
     # mistake an incomplete download for the whole course. No credentials saved.
@@ -236,6 +240,13 @@ def parser():
     connection_options(sync_parser)
     sync_parser.add_argument('--course', required=True)
     sync_parser.add_argument('--output-dir')
+    download_parser = commands.add_parser('download', help='Connect, authenticate, select courses and download materials')
+    connection_options(download_parser)
+    download_parser.add_argument('--site', help='School course website; only required for a missing connection')
+    selection = download_parser.add_mutually_exclusive_group()
+    selection.add_argument('--course', help='Course name, code or ID')
+    selection.add_argument('--all-courses', action='store_true', help='Download all discovered courses only when requested')
+    download_parser.add_argument('--destination', help='Materials root; each selected course gets a separate folder')
     inv = commands.add_parser('inventory', help='Read-only local course inventory')
     inv.add_argument('--course-dir', required=True)
     inv.add_argument('--out')
@@ -269,6 +280,9 @@ def main(argv=None):
             result = connect(required_backend(args), args.action, args.home)
         elif args.command == 'sync':
             result = sync(args)
+        elif args.command == 'download':
+            from review_download import download_course_materials
+            result = download_course_materials(args, get_backend=required_backend, connect=connect, sync_selected=sync_selected)
         elif args.command == 'inventory':
             inventory = build_inventory(Path(args.course_dir))
             if args.out:

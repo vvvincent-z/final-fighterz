@@ -9,32 +9,51 @@ Use the bundled helper relative to the installed skill directory, not relative t
 ```text
 python "<skill-dir>/scripts/exam_review.py" --help
 python "<skill-dir>/scripts/exam_review.py" doctor
-python "<skill-dir>/scripts/exam_review.py" sync --course "COURSE"
+python "<skill-dir>/scripts/exam_review.py" download --course "COURSE"
 python "<skill-dir>/scripts/exam_review.py" inventory --course-dir "COURSE_DIR"
 ```
 
 Select only the commands and supported arguments needed for the request. Read the command result and exit status. Do not treat a failed command, missing download, or a prepared prompt as a completed review.
 
 - **Local materials already supplied:** resolve that folder and inventory it. Website setup is unnecessary for a local-only request.
-- **Website-backed course review:** reuse the existing connection and local course location; run `sync --course NAME` for the requested course before inventory, unless the user explicitly chose the existing local snapshot. Use the project's download adapter only to obtain course materials. Do not route to or install another learning skill.
+- **Website-backed course review:** prefer `download` for the requested course before inventory, unless the user explicitly chose the existing local snapshot. Carry the original goal through connection, login, course selection, and download; do not stop after installation or require a new user request. Use the adapter only to obtain course materials, without routing to another learning skill.
 - **Missing download adapter:** use `bootstrap` once to cache the revision pinned in `backend.lock.json` and verify the archive SHA256 without registering another skill. `bootstrap --archive PATH` accepts the matching offline archive. The default is this pinned independent cache, not any installed upstream code the assistant happens to discover. `--backend-dir` or `EXAM_REVIEW_BACKEND` is only an explicit development override.
-- **First website connection:** inspect `doctor` or `backend info` and the integration's actual requirements. Reuse an existing upstream profile's configuration, course metadata, and saved session when present; otherwise use `setup --site URL` with `--platform canvas|moodle` when needed to create a dedicated download connection. Configuration and course metadata are not migrated or rewritten during reuse; an explicitly initiated login can update the selected profile's session. This runs the project's download-only connection module, not the upstream skill or doctor. Ask only for information absent from context and configuration. `backend courses` lists available courses. For the supported Canvas-token alternative, `backend token-set` receives stdin, not a command argument, source file, generated artifact, or echoed log.
+- **First website connection:** let `download` reuse the existing profile and authentication or establish the missing connection. Ask only for a missing website URL; use `--site URL` and detect the platform rather than asking the user to choose Canvas/Moodle. Low-level `setup` remains available for diagnostics but is not a separate user onboarding task. Configuration and course metadata are not migrated or rewritten during profile reuse; an explicitly initiated login can update the selected profile's session. No upstream skill or doctor flow is invoked. If authentication is unusable, enter the original browser login instead of repeatedly requesting a token. The stdin-based `backend token-set` path is only an explicit Canvas-token alternative.
 - **Connection expired or acquisition failed:** report the precise failed step and what is needed to continue. Do not restart all configuration. If the requested review depends on missing files, ask whether the user wants to supply them or use a clearly identified existing local snapshot.
 
 When browser login returns `dependency_commands`, first check whether available host libraries can be used by the helper. If not, install only the reported login requirements, including Playwright/Chromium as needed, then retry the login. Do not install the upstream project's entire dependency list. The CLI configures UTF-8 output itself; no separate console-encoding onboarding is required.
 
-### Browser-login handoff
+### High-level download and login loop
 
-1. Run `backend login` only when authentication is needed. It uses the pinned upstream `cc_session.start_login` flow.
-2. A `waiting` state means the user still needs to complete the school login. Explain that step and wait for the user to return; do not mark authentication complete or repeatedly launch login windows.
-3. After the user returns, run `backend login-check`. The wrapper calls upstream `cc_session.check`; confirm an authenticated `ok`/`done` result before continuing to `backend courses` or `sync`.
-4. If checking still reports waiting or a failure, retain the actual state and continue the necessary user-login handoff or report the specific problem. Do not infer success from an open window, saved cookie file, or zero exit code alone.
+1. Run `download`, preserving any known `--site URL`, `--course NAME`, `--all-courses`, `--destination ROOT`, `--home`, and explicit development `--backend-dir`. The user need not supply all of them. If the site is unknown, ask for the website URL once and resume with it.
+2. Reuse usable authentication. Without it, `download` starts the pinned upstream `cc_session.start_login` browser flow and returns `awaiting_login` (the underlying worker may report `waiting`). Explain that the user needs to complete school login and wait for them to return; do not mark authentication complete or repeatedly launch windows.
+3. When the user says they have logged in, run `backend login-check` for the same selected profile. The wrapper calls upstream `cc_session.check`; confirm authenticated `ok`/`done`, then rerun `download` with the original arguments. Do not replace the retained course goal with a fresh setup task.
+4. If checking still reports waiting or failure, retain the actual state and explain the specific next step. An open window, saved cookie file, or zero exit code alone is not proof of login.
+5. If several courses exist and neither one course nor all courses were requested, show a concise actual course table. Ask the user to select one or all. An explicit unique course proceeds without another selection prompt; `--all-courses` requires the user's explicit all-course request.
+6. Treat `--destination ROOT` as the materials root; each course has its own subdirectory. Without it, reuse an existing profile's root. For a new profile, default to `FinalFighterz` under the system's real Desktop, using upstream `desktop_dir` so Windows/OneDrive redirects are respected. Do not ask the user to reselect a destination already stated.
+7. Inspect the download result and per-course paths/coverage. For a review request, continue to local inventory and the retained review type. For a pure download request, deliver the original-file locations and actual acquisition limits, then stop without a review-type menu.
+
+Do not hard-code a school, login method specific to one institution, or an expected course count. The user only needs to supply missing site information, complete necessary school authentication, and choose a course/destination when that choice is needed. Handle available interpreters and missing necessary dependencies yourself through the host's normal mechanisms.
+
+This project currently has no independent background download queue. A command may run in the foreground or through a host's asynchronous execution support; report its observed progress and completion accurately. Do not call it a background download simply because the command has not returned. Do not promise the upstream queue/worker behavior through this wrapper.
+
+Handle the high-level result rather than guessing the next step:
+
+| `download` state | Continue with |
+| --- | --- |
+| `needs_site` | Ask only for the missing website URL, then retain the request and resume |
+| `awaiting_login` | User login, `backend login-check`, then rerun the retained `download` arguments |
+| `needs_course_selection` | Show the returned course table and ask for one/all only if not already specified |
+| `downloaded` | Inspect per-course paths and coverage, then inventory/review or finish a download-only request |
+| `partial` | Report per-course gaps and continue only within the user's resolved or explicitly narrowed scope |
+
+Worker authentication failures use `needs_login` with `recover_with=login`. Recover those through login. `connection_error` and `access_denied` represent different problems; report and handle the actual connection/access issue instead of repeatedly opening login windows. Preserve returned `dependency_commands` when resolving a missing dependency.
 
 Do not execute an upstream `login --check` command verbatim through this wrapper. Its supported action is `backend login-check`. Code is pinned independently of the saved profile; do not solve a login issue by importing an arbitrary locally installed upstream version.
 
 This integration reuses Jiujiastudy's login/session implementation, Canvas/Moodle clients, existing course metadata, and Moodle structure parsing. It limits orchestration to the requested course's acquisition and the subsequent local review. It does not run the upstream learning workflow or claim the reused components were built from scratch.
 
-`sync` refreshes the course list before selecting one course. Its JSON contains `complete`, `coverage`, `errors`, `warnings`, and `course_dir`; use the returned course directory. Optional `--backend-dir DIR` and `--home DIR` select the configured adapter and data home when needed. `--output-dir DIR` selects a supported download destination; inspect the returned paths rather than assuming it is the course root.
+`sync --course NAME` remains a low-level single-course entry point. It refreshes the course list; its JSON contains `complete`, `coverage`, `errors`, `warnings`, and `course_dir`. With `sync --output-dir DIR`, `DIR` is that course's source root and returned `course_dir`; raw materials are saved under `DIR/课件/exam-review-sync/<snapshot>`. High-level `download --destination ROOT` creates an independent safe course-code subfolder under `ROOT` for each selected course and uses it as that course root. Use the returned per-course roots for inventory so a chosen destination does not drop sources from the review.
 
 Acquisition status is saved in `course_dir/.exam-review/acquisition.json` and carried into the later manifest. Do not erase or ignore it by preparing a new handoff. Do not infer full coverage merely because some files exist. Preserve the distinction between successful downloads, skipped files, failures, and local-only sources. A failed or incomplete acquisition that affects the requested scope is a source gap: identify it and ask whether the user wants to supply the missing material or explicitly reduce the scope. Moodle always reports `complete=false` under the current adapter because full course-text coverage is unsupported. Offer the concrete option to review only the already-downloaded files. Once the user accepts that scope, record it in `--request` and the review's coverage section, then continue without repeatedly stopping on the same accepted warning. The acquisition record remains intact. Limit acquisition to the requested course; do not enroll, submit assignments, post messages, or modify the course website.
 

@@ -63,7 +63,8 @@ class DownloadSession:
         self.platform = str(ctx.cfg.get("lms") or "canvas").lower()
         self.host = str(ctx.cfg.get("canvas_host") or getattr(self.api, "host", "")).rstrip("/")
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
-        self.dest = Path(output_dir) if output_dir else Path(ctx.materials_dir(self.code)) / "exam-review-sync" / stamp
+        self.course_root = Path(output_dir).expanduser().resolve() if output_dir else Path(ctx.course_dir(self.code)).resolve()
+        self.dest = self.course_root / "课件" / "exam-review-sync" / stamp if output_dir else Path(ctx.materials_dir(self.code)) / "exam-review-sync" / stamp
         self.dest = self.dest.resolve()
         self.downloaded, self.errors, self.warnings = [], [], []
         self.seen_files, self.seen_html = set(), set()
@@ -269,9 +270,9 @@ class DownloadSession:
     def result(self):
         return {"complete": not self.incomplete and not self.errors, "platform": self.platform,
                 "course": {k: self.course.get(k) for k in ("code", "name", "id")},
-                "course_dir": str(Path(self.ctx.course_dir(self.code)).resolve()),
+                "course_dir": str(self.course_root),
                 "download_dir": str(self.dest), "materials_dir": str(self.dest),
-                "course_folder": str(Path(self.ctx.course_dir(self.code)).resolve()),
+                "course_folder": str(self.course_root),
                 "downloaded": self.downloaded, "errors": self.errors,
                 "warnings": self.warnings, "coverage": self.coverage}
 
