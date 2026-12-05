@@ -1,0 +1,255 @@
+"""Download-only connection setup. No deadlines, plans, inbox or LMS writes."""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from urllib.parse import urlsplit
+
+
+def choose_home(override=None):
+    if override:
+        return Path(override).expanduser().resolve()
+    own = Path.home() / '.config' / 'final-fighterz' / 'profile'
+    if (own / 'config.json').is_file():
+        return own
+    from cc_paths import home_dir
+    existing = Path(home_dir())
+    return existing if (existing / 'config.json').is_file() else own
+
+
+def read_config(home):
+    path = home / 'config.json'
+    return json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
+
+
+def save_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('w', encoding='utf-8') as stream:
+        json.dump(value, stream, ensure_ascii=False, indent=2)
+        stream.write('\n')
+    if os.name != 'nt':
+        path.chmod(0o600)
+
+
+def isolate_token(home, config):
+    if not config.get('exam_review_profile'):
+        return
+    import cc_token
+    def token():
+        path = home / 'canvas-token'
+        if not path.is_file():
+            raise ValueError('当前学校尚未登录：请运行 backend login，或将 Canvas token 通过标准输入交给 backend token-set。')
+        binding = home / 'token-host.json'
+        if not binding.is_file() or json.loads(binding.read_text(encoding='utf-8')).get('host') != config.get('canvas_host'):
+            raise ValueError('token 与当前学校网址不匹配，请为当前学校重新登录或保存 token。')
+        return path.read_text(encoding='utf-8').strip()
+    cc_token.token = token
+
+
+def connection_info(home, config):
+    return {'home': str(home), 'needs_setup': not bool(config), 'site': config.get('canvas_host'),
+            'platform': config.get('lms', 'canvas') if config else None,
+            'reusing_jiujia_profile': bool(config and not config.get('exam_review_profile')),
+            'courses': [{k: c.get(k) for k in ('id', 'code', 'name')} for c in config.get('courses', [])]}
+
+
+class DownloadContext:
+    """Only credentials and material paths; no study-state migration or scans."""
+
+    def __init__(self, home, config):
+        self.home = str(Path(home).resolve())
+        self.raw_cfg = config
+        self.cfg = dict(config)
+        self.is_v1 = False
+        self._api = None
+
+    def course_dir(self, code):
+        name = next((c.get('name') or '' for c in self.cfg.get('courses', []) if c['code'] == code), '')
+        label = name if code.casefold() in name.casefold() else f'{code} {name}'
+        label = re.sub(r'[\\/:*?"<>|\r\n\t]+', ' ', label)
+        label = re.sub(r'\s+', ' ', label).strip().rstrip('. ')[:80] or 'course'
+        root = Path(self.cfg.get('root') or Path.home() / 'FinalFighterz').expanduser()
+        return str(root / label)
+
+    def materials_dir(self, code):
+        return str(Path(self.course_dir(code)) / '课件')
+
+    @property
+    def api(self):
+        if self._api is None:
+            import cc_session
+            host = self.cfg.get('canvas_host')
+            if not host:
+                raise ValueError('缺少学校网址，请先运行 setup。')
+            platform = self.cfg.get('lms', 'canvas')
+            if platform == 'moodle':
+                if not cc_session.has_login(self.home):
+                    raise ValueError('请先运行 backend login 登录 Moodle。')
+                import moodle_api
+                self._api = moodle_api.MoodleClient(host, self.home)
+            elif platform == 'canvas':
+                if cc_session.has_login(self.home):
+                    self._api = cc_session.SessionCanvas(host, self.home)
+                else:
+                    import canvas_api
+                    import cc_token
+                    isolate_token(Path(self.home), self.cfg)
+                    self._api = canvas_api.Canvas(host, cc_token.token())
+            else:
+                raise ValueError('当前平台没有下载适配器。')
+        return self._api
+
+
+def make_context(home):
+    home = choose_home(home)
+    config = read_config(home)
+    if config.get('exam_review_profile'):
+        return DownloadContext(home, config)
+    # Existing upstream profiles keep their established layout and auth.
+    from cc_config import Ctx
+    return Ctx(str(home), quiet=True)
+
+
+def setup(home, args):
+    site = args.site.strip()
+    parsed = urlsplit(site)
+    if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError('请提供学校课程网站的 HTTPS 网址（不带账号密码）。')
+    from cc_host import detect_lms
+    kind, base = detect_lms(site)
+    if args.platform:
+        if kind and kind != args.platform:
+            raise ValueError('网址探测结果与指定平台不一致，请核对学校网址。')
+        kind = args.platform
+    if kind not in ('canvas', 'moodle'):
+        return {'error': '当前网站未识别为 Canvas 或 Moodle。请核对网址；其他平台需要新增下载适配器。',
+                'supported': ['canvas', 'moodle'], 'exit_code': 2}
+    # Moodle may be hosted under a subdirectory. Preserve the detected base.
+    base = (base or (site.rstrip('/') if kind == 'moodle' else f'https://{parsed.netloc}')).rstrip('/')
+    current = read_config(home)
+    if current:
+        if current.get('canvas_host', '').rstrip('/') != base:
+            raise ValueError('当前档案属于另一学校；请用 --home 指定新的档案目录，不覆盖已有登录。')
+        return connection_info(home, current)
+    config = {'schema_version': 3, 'exam_review_profile': True, 'lms': kind, 'canvas_host': base,
+              'courses': [], 'course_tz': 'UTC', 'user_tz': 'auto',
+              'root': str(Path(args.root).expanduser().resolve() if args.root else Path.home() / 'FinalFighterz'),
+              'materials': {'auto_download': False, 'max_mb': 100}}
+    save_json(home / 'config.json', config)
+    return connection_info(home, config)
+
+
+def list_courses(home, config):
+    from cc_courses import course_code_of
+    isolate_token(home, config)
+    ctx = make_context(home)
+    api = ctx.api
+    try:
+        if config.get('lms') == 'moodle':
+            from mdl_collect import _enrolled_all
+            raw, fell_back = _enrolled_all(api)
+            courses = [{'id': c['id'], 'code': c.get('shortname') or f"C{c['id']}",
+                        'name': c.get('fullname') or c.get('shortname')} for c in raw]
+        else:
+            raw = api.get('/api/v1/courses?enrollment_state=active&include[]=term&per_page=100')
+            if not isinstance(raw, list):
+                raise ValueError('课程列表响应异常，未更新档案。')
+            courses = [{'id': c['id'], 'code': course_code_of(c), 'name': c.get('name')} for c in raw if c.get('id')]
+        # Keep conflicting codes distinct; matching by a name/code must stay unambiguous.
+        counts = {}
+        for course in courses:
+            counts[course['code'].casefold()] = counts.get(course['code'].casefold(), 0) + 1
+        for course in courses:
+            if counts[course['code'].casefold()] > 1:
+                course['code'] = f"{course['code']}-{course['id']}"
+        if not config.get('exam_review_profile'):
+            # Preserve folder names and codes in an existing downloader profile.
+            known = {str(c.get('id')): c for c in config.get('courses', [])}
+            for course in courses:
+                old = known.get(str(course['id']))
+                if old:
+                    course.update({k: old[k] for k in ('code', 'name') if old.get(k)})
+        if config.get('exam_review_profile'):
+            config['courses'] = courses
+            save_json(home / 'config.json', config)
+        return {'home': str(home), 'courses': courses, 'profile_updated': bool(config.get('exam_review_profile')),
+                'warnings': ['Moodle课程列表采用兼容回退，覆盖需核实。'] if config.get('lms') == 'moodle' and fell_back else []}
+    finally:
+        close = getattr(api, 'close', None)
+        if close:
+            close()
+
+
+def execute(args):
+    home = choose_home(args.home)
+    if args.action == 'setup':
+        return setup(home, args)
+    config = read_config(home)
+    if args.action == 'info':
+        return connection_info(home, config)
+    if not config:
+        raise ValueError('还未连接学校：请先运行 setup --site 学校课程网站网址。')
+    if args.action == 'courses':
+        return list_courses(home, config)
+    if args.action == 'login':
+        if importlib.util.find_spec('playwright') is None:
+            return {'error': '浏览器登录缺少 Playwright；由助手安装此登录依赖后重试。', 'exit_code': 2,
+                    'dependency_commands': [[sys.executable, '-m', 'pip', 'install', 'playwright', 'tzdata'],
+                                            [sys.executable, '-m', 'playwright', 'install', 'chromium']]}
+        import cc_session
+        result = cc_session.start_login(str(home), config['canvas_host'], wait=0, lms=config.get('lms', 'canvas'))
+        result['exit_code'] = 0 if result.get('state') in ('done', 'waiting', 'starting') else 2
+        return result
+    if args.action == 'token-set':
+        if config.get('lms', 'canvas') != 'canvas':
+            raise ValueError('Moodle 使用登录窗口，不使用 Canvas token。')
+        if not config.get('exam_review_profile'):
+            raise ValueError('复用的救驾档案保持只读；要保存独立 token，请用 --home 创建本项目专用档案。')
+        import cc_token
+        import canvas_api
+        token = cc_token.pick_token(cc_token.read_stdin())
+        if not token:
+            raise ValueError('标准输入中未收到唯一 token，未保存。')
+        # Verify only against the school already recorded by setup.
+        canvas_api.Canvas(config['canvas_host'], token).get('/api/v1/users/self/profile')
+        token_path = home / 'canvas-token'
+        save_json(home / 'token-host.json', {'host': config['canvas_host']})
+        with token_path.open('w', encoding='utf-8') as stream:
+            stream.write(token + '\n')
+        if os.name != 'nt':
+            token_path.chmod(0o600)
+        return {'saved': True, 'home': str(home), 'site': config['canvas_host']}
+    raise ValueError('未知连接动作。')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--backend-dir', required=True)
+    parser.add_argument('--home')
+    parser.add_argument('--action', choices=['info', 'setup', 'login', 'courses', 'token-set'], required=True)
+    parser.add_argument('--site')
+    parser.add_argument('--platform', choices=['canvas', 'moodle'])
+    parser.add_argument('--root')
+    args = parser.parse_args()
+    sys.path.insert(0, str(Path(args.backend_dir) / 'tools'))
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = execute(args)
+        code = int(result.get('exit_code', 0))
+    except Exception as exc:
+        # Do not repeat network exceptions that can contain signed URLs or tokens.
+        message = str(exc) if isinstance(exc, ValueError) else '连接未完成：请核对平台、登录和下载适配器依赖；学校资料尚未同步。'
+        result, code = {'error': message, 'error_type': type(exc).__name__, 'exit_code': 2}, 2
+    print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+    return code
+
+
+if __name__ == '__main__':
+    sys.exit(main())

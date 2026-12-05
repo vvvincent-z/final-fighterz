@@ -1,0 +1,4 @@
+interface:
+  display_name: "Final Fighterz"
+  short_description: "Source-grounded exam review from course files and past papers"
+  default_prompt: "Use $final-fighterz to prepare an exam review from my course materials, reusing my configured sources and asking for the review type only if I have not chosen one."
