@@ -1,0 +1,34 @@
+# 更新记录
+
+这里按实际提交整理版本演进。前三个版本的 Git 标签与 GitHub Releases 为补记，公开发布时间以 [Releases 页面](https://github.com/vvvincent-z/final-fighterz/releases)为准。
+
+## v0.2.0 — 网页登录优先的课程下载流程
+
+版本提交日期：2026-12-05。对应提交：[`d614329`](https://github.com/vvvincent-z/final-fighterz/commit/d614329cf442bef2eee189818b235929b3aeecb2)。
+
+- 新增 `download` 入口，串联学校网址、认证、课程选择和下载。
+- 缺少有效认证时自动转网页登录；登录等待期间保留课程及目标目录，token 为可选替代。
+- 支持指定单门或明确选择全部课程，并在指定资料根目录下按课程隔离保存。
+- 修复指定下载目录后的复习来源定位；区分认证、网络和权限问题，避免反复要求登录。
+
+## v0.1.1 — 修复救驾集成与登录确认
+
+版本提交日期：2026-12-05。对应提交：[`9475509`](https://github.com/vvvincent-z/final-fighterz/commit/947550977106f1d014cf8101c9431814423e7cc9)。
+
+- 默认使用锁定的救驾依赖，停止自动加载本机任意版本的救驾代码。
+- 新增 `backend login-check`，核验登录状态后再读取课程。
+- 新增针对真实锁定依赖的六项离线接口契约检查。
+- 修复 Windows 临时目录短路径与完整路径的测试比较问题。
+
+## v0.1.0 — 首个可安装版本
+
+版本提交日期：2026-12-05。对应提交：[`ef0e555`](https://github.com/vvvincent-z/final-fighterz/commit/ef0e55581736c43d548e263ffa58e1fdfa9bef88)。
+
+- 提供 Codex、Claude Code 安装入口及更新备份保护。
+- 支持知识点精讲、综合急救、自定义，以及有历年卷时提供的试卷精讲。
+- 建立本地资料盘点、来源索引与引用检查流程。
+- 集成 Canvas/Moodle 下载适配，提供自编课程与复习示例。
+
+## 验证边界
+
+离线回归、依赖接口检查和 CI 结果见[验收记录](docs/validation.md)。真实学校 SSO/MFA 尚未端到端实测；当前未提供独立后台下载队列。上游救驾依赖保留其非商业许可，详见[第三方声明](THIRD_PARTY_NOTICES.md)。

@@ -4,6 +4,8 @@
 
 这是一个安装到编码助手中的 skill 项目：脚本负责下载适配、资料盘点和结构检查，助手负责阅读材料、讲解知识、推导解法与核查内容。它的工作范围是**下载课程资料和完成考试复习**。
 
+版本发布见 [GitHub Releases](https://github.com/vvvincent-z/final-fighterz/releases)，逐版变化见[更新记录](CHANGELOG.md)。
+
 ## 安装
 
 把仓库链接发给 Codex 或 Claude Code，直接说：
