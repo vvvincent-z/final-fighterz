@@ -187,6 +187,52 @@ def list_courses(home, config):
             close()
 
 
+def login_dependencies(home, config):
+    return {'state': 'dependency-missing', 'home': str(home), 'host': config['canvas_host'],
+            'authenticated': False, 'awaiting_user': False,
+            'error': '浏览器登录缺少 Playwright；由助手补齐登录依赖后重试。', 'exit_code': 2,
+            'next_action': '补齐 dependency_commands 中的登录依赖，然后运行 backend login。',
+            'dependency_commands': [[sys.executable, '-m', 'pip', 'install', 'playwright', 'tzdata'],
+                                    [sys.executable, '-m', 'playwright', 'install', 'chromium']]}
+
+
+def login_reply(raw, home, config):
+    """Translate session states without forwarding upstream-only commands/secrets."""
+    if not isinstance(raw, dict):
+        raise ValueError('登录适配器未返回状态结果，请运行 backend login-check 核实。')
+    state = str(raw.get('state') or 'unknown')
+    authenticated = state in ('ok', 'done')
+    waiting = state in ('waiting', 'starting')
+    if authenticated:
+        message = '登录已确认，可以读取课程列表。'
+        action = 'backend courses'
+    elif waiting:
+        message = '登录尚未完成，请在弹出的窗口中完成登录；完成后运行 backend login-check。'
+        action = '等待用户完成登录后运行 backend login-check。'
+    elif state == 'none':
+        message, action = '当前档案尚未登录。', 'backend login'
+    elif state == 'expired':
+        message, action = '保存的登录已失效，需要重新登录。', 'backend login'
+    elif state == 'no_window':
+        message = '当前环境未能显示登录窗口，尚未登录。'
+        action = '确认当前宿主能显示登录窗口后运行 backend login；不要改用其他浏览器保存会话。'
+    elif state in ('closed', 'timeout'):
+        message, action = '登录窗口已关闭或等待超时，登录尚未完成。', 'backend login'
+    elif state == 'failed':
+        message = '登录未完成，请检查登录窗口和浏览器依赖。'
+        action = '检查当前档案 logs/login.log 中的失败原因，修复后运行 backend login。'
+    else:
+        message = '登录返回了未识别的状态，尚未确认登录有效。'
+        action = 'backend login-check'
+    result = {'state': state, 'home': str(home), 'host': config['canvas_host'],
+              'platform': config.get('lms', 'canvas'), 'authenticated': authenticated,
+              'awaiting_user': waiting, 'message': message, 'next_action': action,
+              'exit_code': 0 if authenticated else 1 if waiting else 2}
+    if authenticated and isinstance(raw.get('name'), str):
+        result['name'] = raw['name']
+    return result
+
+
 def execute(args):
     home = choose_home(args.home)
     if args.action == 'setup':
@@ -198,15 +244,20 @@ def execute(args):
         raise ValueError('还未连接学校：请先运行 setup --site 学校课程网站网址。')
     if args.action == 'courses':
         return list_courses(home, config)
-    if args.action == 'login':
-        if importlib.util.find_spec('playwright') is None:
-            return {'error': '浏览器登录缺少 Playwright；由助手安装此登录依赖后重试。', 'exit_code': 2,
-                    'dependency_commands': [[sys.executable, '-m', 'pip', 'install', 'playwright', 'tzdata'],
-                                            [sys.executable, '-m', 'playwright', 'install', 'chromium']]}
+    if args.action in ('login', 'login-check'):
+        if args.action == 'login' and importlib.util.find_spec('playwright') is None:
+            return login_dependencies(home, config)
         import cc_session
-        result = cc_session.start_login(str(home), config['canvas_host'], wait=0, lms=config.get('lms', 'canvas'))
-        result['exit_code'] = 0 if result.get('state') in ('done', 'waiting', 'starting') else 2
-        return result
+        if args.action == 'login-check':
+            try:
+                raw = cc_session.check(str(home), config['canvas_host'])
+            except Exception:
+                if importlib.util.find_spec('playwright') is None:
+                    return login_dependencies(home, config)
+                raise
+        else:
+            raw = cc_session.start_login(str(home), config['canvas_host'], wait=0, lms=config.get('lms', 'canvas'))
+        return login_reply(raw, home, config)
     if args.action == 'token-set':
         if config.get('lms', 'canvas') != 'canvas':
             raise ValueError('Moodle 使用登录窗口，不使用 Canvas token。')
@@ -233,7 +284,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--backend-dir', required=True)
     parser.add_argument('--home')
-    parser.add_argument('--action', choices=['info', 'setup', 'login', 'courses', 'token-set'], required=True)
+    parser.add_argument('--action', choices=['info', 'setup', 'login', 'login-check', 'courses', 'token-set'], required=True)
     parser.add_argument('--site')
     parser.add_argument('--platform', choices=['canvas', 'moodle'])
     parser.add_argument('--root')

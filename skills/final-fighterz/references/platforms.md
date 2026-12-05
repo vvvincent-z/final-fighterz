@@ -4,7 +4,9 @@
 
 This package is designed for skill-capable coding assistants, including Codex and Claude Code. Design intent is not a claim that every host, operating system, or version has been tested. Report the environment and commands actually verified when giving compatibility advice.
 
-Install the packaged skill once using the project's supported installation flow. Reuse its bundled scripts and download adapter on later requests. The adapter is cached independently and serves only course-file acquisition; it does not register its upstream learning skill in the host. The user does not need to install another learning skill or repeat website configuration for each review. A local-only request does not need a website connection.
+Install the packaged skill once using the project's supported installation flow. Reuse its bundled scripts and pinned adapter cache on later requests. The independently cached upstream dependency supplies existing login and LMS clients; the project's integration serves selected-course acquisition and does not register the upstream learning skill in the host. The user does not need to install another learning skill or repeat website configuration for each review. A local-only request does not need a website connection.
+
+By default, load only the independent cache selected by `backend.lock.json` and established from the revision's SHA256-verified archive. Do not automatically import an arbitrary version from the user's installed Jiujiastudy skill. `--backend-dir` or `EXAM_REVIEW_BACKEND` is an explicit developer override whose code is not asserted to be the pinned default. Code selection is separate from profile reuse: an existing profile's configuration, course metadata, and session can still be reused.
 
 The repository installer accepts `--agent codex|claude` and optional `--skills-dir`. It refuses an existing same-name skill by default. An authorized `--update` backs up the old version outside the skills directory; `--backup-dir` selects that location. After installation, read the installed skill and continue the user's existing course goal.
 
@@ -18,7 +20,9 @@ Run the helper's actual `--help` before choosing unfamiliar arguments. Its respo
 | `bootstrap` | Cache a pinned download adapter and verify its SHA256; `--archive PATH` supports its matching offline archive | That website login is complete |
 | `setup --site URL` | Create the selected supported website connection | That course files were downloaded |
 | `backend info` / `backend courses` | Inspect a connection or list its courses | That all course materials were downloaded |
-| `backend login` / `backend token-set` | Authenticate through the adapter's supported flow | That other platforms or accounts are supported |
+| `backend login` | Start the pinned upstream `cc_session` browser login flow | That a `waiting` result means authentication succeeded |
+| `backend login-check` | Confirm login through upstream `cc_session.check` | That course materials have been downloaded |
+| `backend token-set` | Set a supported Canvas token through stdin | That Moodle supports Canvas tokens |
 | `sync` | Acquire requested course files through the download adapter | That every website resource downloaded successfully |
 | `inventory` | Discover and describe local candidate sources | That every page has been read or classification verified |
 | `prepare` | Prepare the selected review handoff | That the assistant has generated or checked a final review |
@@ -32,16 +36,24 @@ Browser login may return `dependency_commands` for missing Playwright/Chromium a
 
 Website access is used to obtain the user's selected course files through an authorized connection. The wrapper exposes Canvas and Moodle platform selection, subject to the download adapter's actual capabilities and the site's authentication requirements; do not imply that every LMS, Moodle deployment, or school login is supported. Reuse the connection when available. If missing or expired, request only the setup or renewal information actually needed by the supported provider. Do not run an upstream learning-skill workflow, generate its weekly report, or ask the user to install a second skill.
 
-`setup` uses this project's download-only connection module. An existing upstream profile can be reused read-only; a new connection uses a dedicated exam-review profile. Neither route runs the upstream doctor/onboarding flow or registers its skill.
+`setup` uses this project's download-only connection module. Reuse an existing upstream profile's configuration, course metadata, and saved session without migrating or rewriting its configuration/metadata; a new connection uses a dedicated exam-review profile. An explicitly initiated login updates the selected profile's session, so do not promise that login never writes. Neither route runs the upstream doctor/onboarding flow or registers its skill.
+
+The integration reuses upstream `cc_session`, the Canvas session/token clients, `moodle_api.MoodleClient`, existing course metadata helpers, and Moodle structure parsing. The project supplies the selected-course orchestration and local review boundary; it does not claim those reused capabilities as new implementations.
+
+When `backend login` returns `waiting`, the user completes the login in the school window. After the user returns, call `backend login-check` and confirm `ok`/`done` before `backend courses` or `sync`. Continue waiting or report the actual login problem if it is not authenticated. Do not pass an upstream `login --check` instruction directly to the wrapper; `login-check` is its supported action.
 
 | Platform | Current acquisition scope | Coverage boundary |
 | --- | --- | --- |
 | Canvas | Accessible course files, module file references, course-page HTML, assignment descriptions and discoverable attachments | External tools/links, quizzes, discussions, locked resources, and unsuccessful reads/downloads are reported as gaps |
 | Moodle | Discoverable resources/folders, page/assignment HTML and supported same-site attachments | Inline labels/section descriptions, Book chapters beyond the landing page, and interactive/external resources are not fully covered; the current adapter always reports `complete=false` |
 
+Saved HTML does not establish that all embedded images, linked assets, or mathematical rendering resources are available offline. Record these acquisition/readability boundaries rather than claiming this integration makes complete offline copies of web pages. The download behavior itself is preserved in this integration update.
+
 Do not deliver a complete-course review while acquisition gaps remain unresolved. Explain the boundary and offer missing sources or the concrete narrower scope of already-downloaded files. Once the user chooses that scope, retain it and continue; do not repeatedly stop on the same accepted Moodle coverage warning. State the limits in the review and preserve the acquisition record.
 
 After acquisition, use the local course inventory as review evidence. Do not substitute general web content for missing lecture pages, questions, or official solutions. Download status and reviewed local coverage are different facts and should be reported accurately.
+
+Opt-in offline contract tests against the real pinned dependency verify component calls and returned states with controlled responses. They are not real-school SSO, MFA, or course-download tests. Do not infer school compatibility from those tests or from local review verification.
 
 ## Reading course files
 

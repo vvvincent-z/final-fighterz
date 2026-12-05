@@ -14,3 +14,24 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -X utf8 -B -m unittest discover -s tests -v
       - run: python -X utf8 skills/final-fighterz/scripts/exam_review.py --help
+  upstream-contract:
+    strategy:
+      matrix:
+        python: ['3.10', '3.14']
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Prepare pinned download dependency
+        run: |
+          python -X utf8 - <<'PY'
+          import json, os, subprocess, sys
+          command = [sys.executable, 'skills/final-fighterz/scripts/exam_review.py', 'bootstrap']
+          result = json.loads(subprocess.check_output(command, text=True, encoding='utf-8'))
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as stream:
+              stream.write('EXAM_REVIEW_TEST_BACKEND=' + result['backend_dir'] + '\n')
+          PY
+      - name: Check actual upstream interfaces without school access
+        run: python -X utf8 -B -m unittest discover -s tests -p test_upstream_contract.py -v

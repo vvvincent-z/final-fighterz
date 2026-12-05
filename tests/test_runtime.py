@@ -2,6 +2,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import tempfile
 import types
 import unittest
@@ -19,8 +20,9 @@ def archive_bytes(extra=None):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("upstream/LICENSE", "Required Notice: synthetic test fixture")
-        archive.writestr("upstream/tools/canvas_api.py", "# synthetic fixture")
-        archive.writestr("upstream/tools/cc_config.py", "# synthetic fixture")
+        for module in ('canvas_api.py', 'cc_config.py', 'cc_session.py', 'cc_host.py',
+                       'cc_courses.py', 'cc_paths.py', 'moodle_api.py', 'mdl_collect.py', 'coach.py'):
+            archive.writestr("upstream/tools/" + module, "# synthetic fixture")
         if extra:
             for name, content in extra:
                 archive.writestr(name, content)
@@ -123,6 +125,46 @@ class RuntimeTests(unittest.TestCase):
             result = runtime.run_worker("worker.py", self.root, ["--action", "test"])
         self.assertEqual(result["exit_code"], 2)
         self.assertFalse(run.call_args.kwargs["shell"])
+
+    def make_backend(self, folder):
+        folder.mkdir(parents=True)
+        data = archive_bytes()
+        runtime.extract_verified_archive(data, folder, hashlib.sha256(data).hexdigest())
+        return folder / 'upstream'
+
+    def test_default_does_not_run_an_unpinned_installed_jiujia(self):
+        installed = self.root / '.codex' / 'skills' / 'jiujiastudy'
+        self.make_backend(installed.parent).rename(installed)
+        self.assertTrue(runtime.backend_ready(installed))
+        lock = {'revision': 'c' * 40}
+        with patch.dict(os.environ, {}, clear=True), patch.object(runtime.Path, 'home', return_value=self.root), \
+                patch.object(runtime, 'cache_root', return_value=self.root / 'cache'), \
+                patch.object(runtime, 'lock_data', return_value=lock):
+            self.assertEqual(runtime.backend_candidates(), [self.root / 'cache' / lock['revision']])
+            self.assertIsNone(runtime.find_backend())
+
+    def test_explicit_backend_override_is_opt_in_and_checked(self):
+        backend = self.make_backend(self.root / 'manual')
+        self.assertEqual(runtime.find_backend(str(backend)), backend.resolve())
+        with patch.dict(os.environ, {'EXAM_REVIEW_BACKEND': str(backend)}):
+            self.assertEqual(runtime.find_backend(), backend.resolve())
+        (backend / 'tools' / 'cc_session.py').unlink()
+        with self.assertRaises(ValueError):
+            runtime.find_backend(str(backend))
+
+    def test_explicit_invalid_override_never_silently_falls_back(self):
+        with patch.dict(os.environ, {'EXAM_REVIEW_BACKEND': str(self.root / 'missing')}):
+            with self.assertRaises(ValueError):
+                runtime.find_backend()
+
+    def test_default_selects_complete_pinned_cache(self):
+        revision = 'd' * 40
+        cache = self.root / 'cache'
+        pinned = cache / revision
+        self.make_backend(cache).rename(pinned)
+        with patch.dict(os.environ, {}, clear=True), patch.object(runtime, 'cache_root', return_value=cache), \
+                patch.object(runtime, 'lock_data', return_value={'revision': revision}):
+            self.assertEqual(runtime.find_backend(), pinned.resolve())
 
 
 if __name__ == "__main__":

@@ -148,6 +148,107 @@ class ConnectionTests(unittest.TestCase):
         token_module.read_stdin.assert_not_called()
         self.assertFalse((self.home / "canvas-token").exists())
 
+    def test_login_check_uses_saved_session_and_never_opens_a_window(self):
+        config = self.config(lms="moodle", canvas_host="https://school.example.invalid/learning")
+        session = types.ModuleType("cc_session")
+        session.check = Mock(return_value={"state": "ok", "name": "Student"})
+        session.start_login = Mock()
+        with patch.dict(sys.modules, {"cc_session": session}):
+            result = connect.execute(self.args(action="login-check"))
+        session.check.assert_called_once_with(str(self.home), config["canvas_host"])
+        session.start_login.assert_not_called()
+        self.assertEqual(result["host"], config["canvas_host"])
+        self.assertEqual(result["home"], str(self.home))
+        self.assertEqual(result["platform"], "moodle")
+        self.assertTrue(result["authenticated"])
+        self.assertFalse(result["awaiting_user"])
+        self.assertEqual(result["next_action"], "backend courses")
+        self.assertEqual(result["exit_code"], 0)
+
+    def test_repeated_login_check_does_not_restart_login(self):
+        self.config()
+        session = types.ModuleType("cc_session")
+        session.check = Mock(side_effect=[{"state": "waiting"}, {"state": "ok"}])
+        session.start_login = Mock()
+        with patch.dict(sys.modules, {"cc_session": session}):
+            first = connect.execute(self.args(action="login-check"))
+            second = connect.execute(self.args(action="login-check"))
+        self.assertEqual(session.check.call_count, 2)
+        session.start_login.assert_not_called()
+        self.assertFalse(first["authenticated"])
+        self.assertTrue(first["awaiting_user"])
+        self.assertEqual(first["exit_code"], 1)
+        self.assertTrue(second["authenticated"])
+
+    def test_login_waiting_maps_upstream_message_to_supported_commands(self):
+        config = self.config(lms="moodle", canvas_host="https://school.example.invalid/learning")
+        session = types.ModuleType("cc_session")
+        session.start_login = Mock(return_value={"state": "waiting", "message": "Run login --check; secret-token", "token": "secret-token"})
+        session.check = Mock()
+        with patch.dict(sys.modules, {"cc_session": session}), \
+                patch.object(connect.importlib.util, "find_spec", return_value=object()):
+            result = connect.execute(self.args(action="login"))
+        session.start_login.assert_called_once_with(str(self.home), config["canvas_host"], wait=0, lms="moodle")
+        session.check.assert_not_called()
+        self.assertFalse(result["authenticated"])
+        self.assertTrue(result["awaiting_user"])
+        self.assertIn("backend login-check", result["message"])
+        self.assertIn("backend login-check", result["next_action"])
+        self.assertNotIn("login --check", json.dumps(result))
+        self.assertNotIn("secret-token", json.dumps(result))
+
+    def test_login_done_is_authenticated_and_routes_to_course_discovery(self):
+        self.config()
+        session = types.ModuleType("cc_session")
+        session.start_login = Mock(return_value={"state": "done", "message": "next: doctor", "name": "Student"})
+        with patch.dict(sys.modules, {"cc_session": session}), \
+                patch.object(connect.importlib.util, "find_spec", return_value=object()):
+            result = connect.execute(self.args(action="login"))
+        self.assertTrue(result["authenticated"])
+        self.assertEqual(result["exit_code"], 0)
+        self.assertEqual(result["next_action"], "backend courses")
+        self.assertNotIn("doctor", json.dumps(result))
+
+    def test_failed_or_pending_login_states_have_actionable_unconfirmed_results(self):
+        config = self.config()
+        actions = {"starting": "backend login-check", "none": "backend login", "expired": "backend login",
+                   "no_window": "backend login", "failed": "backend login", "closed": "backend login", "timeout": "backend login"}
+        for state, action in actions.items():
+            with self.subTest(state=state):
+                result = connect.login_reply({"state": state, "message": "upstream secret-token", "token": "secret-token"}, self.home, config)
+                self.assertFalse(result["authenticated"])
+                self.assertEqual(result["awaiting_user"], state == "starting")
+                self.assertEqual(result["exit_code"], 1 if state == "starting" else 2)
+                self.assertIn(action, result["next_action"])
+                self.assertNotIn("secret-token", json.dumps(result))
+
+    def test_login_missing_playwright_keeps_dependency_commands_without_opening_window(self):
+        self.config()
+        session = types.ModuleType("cc_session")
+        session.start_login = Mock()
+        with patch.dict(sys.modules, {"cc_session": session}), \
+                patch.object(connect.importlib.util, "find_spec", return_value=None):
+            result = connect.execute(self.args(action="login"))
+        session.start_login.assert_not_called()
+        self.assertEqual(result["state"], "dependency-missing")
+        self.assertEqual(result["exit_code"], 2)
+        self.assertFalse(result["authenticated"])
+        self.assertEqual(result["dependency_commands"][0][1:4], ["-m", "pip", "install"])
+        self.assertEqual(result["dependency_commands"][1][1:], ["-m", "playwright", "install", "chromium"])
+
+    def test_login_check_missing_browser_dependency_returns_install_instructions(self):
+        config = self.config()
+        session = types.ModuleType("cc_session")
+        session.check = Mock(side_effect=ImportError("playwright is missing"))
+        session.start_login = Mock()
+        with patch.dict(sys.modules, {"cc_session": session}), \
+                patch.object(connect.importlib.util, "find_spec", return_value=None):
+            result = connect.execute(self.args(action="login-check"))
+        session.check.assert_called_once_with(str(self.home), config["canvas_host"])
+        session.start_login.assert_not_called()
+        self.assertEqual(result["state"], "dependency-missing")
+        self.assertIn("dependency_commands", result)
+
     def test_moodle_enrollment_compatibility_does_not_require_whoami_user_id(self):
         config = self.config(lms="moodle", canvas_host="https://moodle.example.invalid/learning")
         api = types.SimpleNamespace(close=Mock())  # Older session API supplies no whoami/user id.

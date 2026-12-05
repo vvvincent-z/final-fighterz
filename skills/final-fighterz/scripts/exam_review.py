@@ -231,7 +231,7 @@ def parser():
     setup_parser.add_argument('--root')
     backend = commands.add_parser('backend', help='Download-only connection actions')
     connection_options(backend)
-    backend.add_argument('action', choices=['info', 'login', 'courses', 'token-set'])
+    backend.add_argument('action', choices=['info', 'login', 'login-check', 'courses', 'token-set'])
     sync_parser = commands.add_parser('sync', help='Download one uniquely matched course')
     connection_options(sync_parser)
     sync_parser.add_argument('--course', required=True)

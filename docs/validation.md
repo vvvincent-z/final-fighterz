@@ -4,13 +4,15 @@
 
 ## 已执行
 
-- `python -X utf8 -B -m unittest discover -s tests -q`：63 项，62 项通过，1 项因 Windows 不具备符号链接创建权限而跳过。
+- 首版常规测试：63 项，62 项通过，1 项因 Windows 不具备符号链接创建权限而跳过。
+- 0.1.1 设置 `EXAM_REVIEW_TEST_BACKEND` 指向锁定的救驾依赖后，完整回归为 75 项：74 项通过，1 项因上述 Windows 权限跳过。契约测试在独立子进程中另运行 6 项真实依赖行为检查，全部通过。
 - skill-creator `quick_validate.py`：通过。
 - Codex、Claude 两种安装目标均在项目内的隔离目录验证；安装后 CLI 不依赖原仓库的 Python 路径。重复安装拒绝覆盖，显式更新先备份到 skill 发现目录之外。
 - 从公开 GitHub 下载固定 revision `e4473a02d2c32719b1e9de792a31dcce0923a563` 的源码包，校验 SHA256，并通过 `bootstrap --archive` 建立隔离缓存。未注册上游 skill。
 - 使用实际固定依赖的连接模块，加模拟 Canvas 响应，验证课程发现、单课程资料下载、assignment HTML 纳入和后续本地盘点。资料保存在专用档案配置的目录，没有创建上游学习状态文件。
 - 自编 RC 课程的公开演示文档：37 处来源引用通过位置核验。
 - 独立代理只收到四份原始演示材料和 skill，未读取预期答案：完成 `inventory → prepare → 阅读 → 写作 → check`，生成含 59 处来源引用的实际复习文档，检查通过，源文件哈希未变。数值另行计算复核。
+- 0.1.1 对照锁定救驾版本，补齐 `backend login-check`；默认不再自动运行本机任意版本的救驾代码。真实上游契约覆盖登录 worker 分派、登录状态核验、Canvas 分页和原件下载、课程代码与 Moodle 结构转换；检查时禁止网络和浏览器启动，不使用学校凭据。
 
 ## 测试关注的行为
 
@@ -20,8 +22,8 @@
 
 - 真实学校账号下的 Canvas/Moodle 登录及资料下载。模拟 API 验证不能替代学校实测。
 - Claude Code 应用内的完整对话流程；隔离安装验证只说明文件和 CLI 可以独立运行。
-- macOS/Linux 与其他 Python 版本。已提供 GitHub Actions 矩阵，尚未在远端执行。
-- Word/PDF 导出和视觉版式。当前成品演示为 Markdown，未声称公式已经视觉渲染检查。
+- 校园真实环境在 macOS/Linux 与不同 Python 版本上的表现。首版六组跨平台 CI 已通过；0.1.1 新增锁定依赖契约检查，最新结果以仓库 Actions 为准。
+- 仓库演示的 Word/PDF 导出和视觉版式。用户已报告自己的本地 PDF 生成成功；仓库成品演示仍为 Markdown，其公式未声称完成视觉渲染检查。
 - Blackboard、Brightspace 或其他教学平台；当前需要新增下载适配器。
 
 Moodle 当前始终报告全课程覆盖不完整，不能据此宣称取得全部课程内容。用户可以补充缺失材料，或明确选择已下载的资料范围继续复习。

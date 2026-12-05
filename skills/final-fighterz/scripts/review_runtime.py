@@ -14,6 +14,8 @@ import urllib.request
 import zipfile
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
+BACKEND_MODULES = ('canvas_api.py', 'cc_config.py', 'cc_session.py', 'cc_host.py',
+                   'cc_courses.py', 'cc_paths.py', 'moodle_api.py', 'mdl_collect.py', 'coach.py')
 
 
 def lock_data():
@@ -27,23 +29,23 @@ def cache_root():
 def backend_candidates(explicit=None):
     if explicit:
         return [Path(explicit).expanduser()]
-    home = Path.home()
-    candidates = []
     if os.environ.get('EXAM_REVIEW_BACKEND'):
-        candidates.append(Path(os.environ['EXAM_REVIEW_BACKEND']).expanduser())
-    candidates.append(cache_root() / lock_data()['revision'])
-    if os.environ.get('CODEX_HOME'):
-        candidates.append(Path(os.environ['CODEX_HOME']) / 'skills' / 'jiujiastudy')
-    candidates.extend(home / name / 'skills' / 'jiujiastudy' for name in ('.codex', '.agents', '.claude'))
-    return candidates
+        return [Path(os.environ['EXAM_REVIEW_BACKEND']).expanduser()]
+    # Reuse account configuration separately from executable code. A user's
+    # installed jiujia may expose different private Moodle/session interfaces.
+    return [cache_root() / lock_data()['revision']]
+
+
+def backend_ready(root):
+    return (root / 'LICENSE').is_file() and all((root / 'tools' / name).is_file() for name in BACKEND_MODULES)
 
 
 def find_backend(explicit=None):
     for candidate in backend_candidates(explicit):
-        if (candidate / 'tools' / 'cc_config.py').is_file() and (candidate / 'tools' / 'canvas_api.py').is_file():
+        if backend_ready(candidate):
             return candidate.resolve()
-    if explicit:
-        raise ValueError('指定目录不是可用的下载适配器目录。')
+    if explicit or os.environ.get('EXAM_REVIEW_BACKEND'):
+        raise ValueError('指定的下载适配器缺少必要模块或许可证；未回退到其他版本。')
     return None
 
 
@@ -68,7 +70,7 @@ def extract_verified_archive(data, target, expected):
             raise ValueError('适配器压缩包根目录异常。')
         archive.extractall(target)
         root = target / next(iter(roots))
-        if not (root / 'tools' / 'canvas_api.py').is_file() or not (root / 'LICENSE').is_file():
+        if not backend_ready(root):
             raise ValueError('适配器压缩包缺少下载模块或许可证。')
         return root
 
@@ -77,7 +79,7 @@ def bootstrap(archive_path=None):
     lock = lock_data()
     cache = cache_root()
     destination = cache / lock['revision']
-    if destination.is_dir() and (destination / 'tools' / 'canvas_api.py').is_file():
+    if destination.is_dir() and backend_ready(destination):
         return {'backend_dir': str(destination.resolve()), 'already_present': True, 'revision': lock['revision']}
     if destination.exists():
         raise ValueError('下载适配器缓存不完整；请保留现场并换用 EXAM_REVIEW_CACHE 指定的新目录重试。')
@@ -85,7 +87,7 @@ def bootstrap(archive_path=None):
     if archive_path:
         data = Path(archive_path).read_bytes()
     else:
-        req = urllib.request.Request(lock['url'], headers={'User-Agent': 'final-fighterz/0.1'})
+        req = urllib.request.Request(lock['url'], headers={'User-Agent': 'final-fighterz/0.1.1'})
         with urllib.request.urlopen(req, timeout=30) as response:
             data = response.read(20 * 1024 * 1024 + 1)
         if len(data) > 20 * 1024 * 1024:

@@ -60,7 +60,11 @@ python scripts/install.py --agent claude
 
 浏览器登录缺少依赖时，助手会根据命令返回的 `dependency_commands`，先检查可复用的宿主运行库，再补齐登录所需的 Playwright、Chromium 等必要组件，不安装全部上游依赖。PDF 提取使用的 `pypdf` 是可选依赖，也可以使用环境里已有的 PDF 读取工具；扫描件与公式仍需检查实际页面。
 
-项目通过一个独立缓存的下载适配器获取课程材料，不把上游学习 skill 注册到宿主。适配器固定 revision 并校验 SHA256，也可以使用匹配的离线 archive。已有连接配置可只读复用，新连接通过本项目下载模块建独立档案；不运行上游首次使用流程。连接信息不写进复习文档，令牌不应放进命令参数、示例或 Git 仓库。
+下载适配器复用[救驾](https://github.com/jiujiastudy/jiujiastudy)已有的 `cc_session` 登录、Canvas/Moodle 客户端、课程元信息和 Moodle 结构解析。Final Fighterz 接入指定课程的下载与本地复习流程，这些底层能力来自上游。
+
+默认代码依赖只使用 `backend.lock.json` 锁定 revision、经归档 SHA256 校验建立的独立缓存，不自动选取用户电脑上任意版本的救驾代码，也不把上游学习 skill 注册到宿主。可以使用匹配的离线 archive；`--backend-dir` 或 `EXAM_REVIEW_BACKEND` 只用于显式开发覆盖。代码版本固定不妨碍复用已有救驾 profile 中的配置、课程元信息与登录会话；配置和元信息不迁移改写，明确发起重新登录时会更新所选 profile 的会话。没有配置时才建立本项目专用档案。
+
+需要登录时，助手通过 `backend login` 启动上游登录流程。如果返回 `waiting`，由你在学校窗口完成登录；你返回后，助手执行 `backend login-check` 确认登录完成，再继续课程列表和下载。等待登录不代表登录成功，也不直接照抄上游的 `login --check` 命令。连接信息不写进复习文档，令牌不应放进命令参数、示例或 Git 仓库。调用关系和验证边界见[下载集成说明](docs/download-integration.md)。
 
 当前接口提供 Canvas 和 Moodle 平台选择，受下载适配器实际能力、学校登录方式和课程资源权限限制：
 

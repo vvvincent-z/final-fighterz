@@ -1,6 +1,6 @@
 [project]
 name = "final-fighterz"
-version = "0.1.0"
+version = "0.1.1"
 description = "Download course materials and build source-grounded exam reviews with a local agent."
 requires-python = ">=3.10"
 license = "MIT"
