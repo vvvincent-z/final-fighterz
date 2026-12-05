@@ -193,6 +193,7 @@ class BackendTests(unittest.TestCase):
             self.assertEqual(global_reads, [])
 
     def test_review_root_ignores_upstream_environment_overrides(self):
+        # External legacy environment identifiers must retain their exact names.
         fake_brand = SimpleNamespace(env_name=lambda key: "JIUJIASTUDY_" + key,
                                      LEGACY_ENV_PREFIXES=("JIUJIA", "STCANVAS", "COURSECOACH"))
         overrides = {name + "_ROOT": "unrelated-folder" for name in ("JIUJIASTUDY", "JIUJIA", "STCANVAS", "COURSECOACH")}

@@ -14,6 +14,8 @@ This project has one user-facing skill: `skills/final-fighterz`. Its scope is co
 
 ## Keep the download adapter scoped
 
+Use **CourseBridge（课程连接层）** as the connection layer's display name in code comments, product documentation, and release notes. Keep a single linked source acknowledgement in README, preserve original dependency attribution and licensing in `THIRD_PARTY_NOTICES.md`, preserve real download URLs in the lock file, and retain exact external protocol identifiers needed for legacy-profile compatibility.
+
 The separately cached adapter is used only to obtain course materials. Do not install or invoke an upstream learning skill, run its onboarding workflow, or produce weekly reports, deadlines, or study plans. Do not change host permissions or model effort settings.
 
 Connection credentials and downloaded school materials must not be committed. Do not pass tokens as command arguments or expose them in logs or review output. Follow the supported login/token flow.

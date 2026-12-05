@@ -61,7 +61,7 @@ def isolate_token(home, config):
 def connection_info(home, config):
     return {'home': str(home), 'needs_setup': not bool(config), 'site': config.get('canvas_host'),
             'platform': config.get('lms', 'canvas') if config else None,
-            'reusing_jiujia_profile': bool(config and not config.get('exam_review_profile')),
+            'reusing_coursebridge_profile': bool(config and not config.get('exam_review_profile')),
             'courses': [{k: c.get(k) for k in ('id', 'code', 'name')} for c in config.get('courses', [])]}
 
 
@@ -277,7 +277,7 @@ def execute(args):
         if config.get('lms', 'canvas') != 'canvas':
             raise ValueError('Moodle 使用登录窗口，不使用 Canvas token。')
         if not config.get('exam_review_profile'):
-            raise ValueError('复用的救驾档案保持只读；要保存独立 token，请用 --home 创建本项目专用档案。')
+            raise ValueError('复用的 CourseBridge 档案保持只读；要保存独立 token，请用 --home 创建本项目专用档案。')
         import cc_token
         import canvas_api
         token = cc_token.pick_token(cc_token.read_stdin())

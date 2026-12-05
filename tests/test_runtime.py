@@ -132,7 +132,8 @@ class RuntimeTests(unittest.TestCase):
         runtime.extract_verified_archive(data, folder, hashlib.sha256(data).hexdigest())
         return folder / 'upstream'
 
-    def test_default_does_not_run_an_unpinned_installed_jiujia(self):
+    def test_default_does_not_run_an_unpinned_installed_coursebridge(self):
+        # Exact legacy installation name is a compatibility fixture.
         installed = self.root / '.codex' / 'skills' / 'jiujiastudy'
         self.make_backend(installed.parent).rename(installed)
         self.assertTrue(runtime.backend_ready(installed))

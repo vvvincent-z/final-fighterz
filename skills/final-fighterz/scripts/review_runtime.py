@@ -32,7 +32,7 @@ def backend_candidates(explicit=None):
     if os.environ.get('EXAM_REVIEW_BACKEND'):
         return [Path(os.environ['EXAM_REVIEW_BACKEND']).expanduser()]
     # Reuse account configuration separately from executable code. A user's
-    # installed jiujia may expose different private Moodle/session interfaces.
+    # installed CourseBridge dependencies may expose different session interfaces.
     return [cache_root() / lock_data()['revision']]
 
 
@@ -87,7 +87,7 @@ def bootstrap(archive_path=None):
     if archive_path:
         data = Path(archive_path).read_bytes()
     else:
-        req = urllib.request.Request(lock['url'], headers={'User-Agent': 'final-fighterz/0.2.0'})
+        req = urllib.request.Request(lock['url'], headers={'User-Agent': 'final-fighterz/0.2.1'})
         with urllib.request.urlopen(req, timeout=30) as response:
             data = response.read(20 * 1024 * 1024 + 1)
         if len(data) > 20 * 1024 * 1024:

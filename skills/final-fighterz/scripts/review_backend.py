@@ -1,4 +1,4 @@
-"""Download one selected course through an existing, isolated jiujia backend.
+"""Download one selected course through the isolated CourseBridge adapter.
 
 This module does not import the backend until its CLI is invoked.  Tests can
 provide a context with cfg/api/materials_dir without credentials or network.

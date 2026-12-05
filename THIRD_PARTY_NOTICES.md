@@ -1,4 +1,7 @@
-# Download adapter dependency
+# CourseBridge dependency attribution
+
+CourseBridge is this project's display name for its course connection layer.
+The external dependency keeps its original attribution and license below.
 
 The original code in this repository is MIT licensed. It calls the download
 and authentication modules of [jiujiastudy](https://github.com/jiujiastudy/jiujiastudy)

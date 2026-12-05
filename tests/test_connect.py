@@ -82,7 +82,7 @@ class ConnectionTests(unittest.TestCase):
         self.assertEqual(result["platform"], "moodle")
         self.assertTrue(config["exam_review_profile"])
 
-    def test_own_profile_token_never_falls_back_to_jiujia_global(self):
+    def test_own_profile_token_never_falls_back_to_coursebridge_global(self):
         config = self.config()
         (self.home / "canvas-token").write_text("own-profile-token\n", encoding="utf-8")
         connect.save_json(self.home / "token-host.json", {"host": config["canvas_host"]})
@@ -141,7 +141,7 @@ class ConnectionTests(unittest.TestCase):
         self.assertNotIn("new-private-token", json.dumps(result))
         self.assertEqual(json.loads((self.home / "token-host.json").read_text())["host"], config["canvas_host"])
 
-    def test_token_set_refuses_to_modify_reused_jiujia_profile(self):
+    def test_token_set_refuses_to_modify_reused_coursebridge_profile(self):
         self.config(exam_review_profile=False)
         token_module = types.ModuleType("cc_token")
         token_module.read_stdin = Mock()
@@ -319,7 +319,7 @@ class ConnectionTests(unittest.TestCase):
         self.assertFalse((self.home / "state.json").exists())
         self.assertEqual((self.home / "config.json").read_bytes(), before)
 
-    def test_context_does_not_restore_or_modify_a_reused_jiujia_profile(self):
+    def test_context_does_not_restore_or_modify_a_reused_coursebridge_profile(self):
         self.config(exam_review_profile=False, root="existing-course-root")
         before = (self.home / "config.json").read_bytes()
         old_cfg = {"root": "upstream-adapted-root"}

@@ -1,6 +1,6 @@
-# 课程下载与救驾的集成边界
+# CourseBridge 课程连接层的集成边界
 
-Final Fighterz 复用[救驾](https://github.com/jiujiastudy/jiujiastudy)已有的登录与教学平台访问能力，再接入指定课程或明确选择的全部课程下载，以及本地考试复习。它没有重新实现一套学校登录系统，也不要求用户再装救驾的完整学习 skill。
+Final Fighterz 将课程连接层统一称为 **CourseBridge**。这一展示名覆盖第三方登录与教学平台访问能力的集成，以及指定课程或明确选择的全部课程下载和本地考试复习。底层组件的来源和许可见[第三方声明](../THIRD_PARTY_NOTICES.md)，用户不必额外安装完整的学习 skill。
 
 ## 首装应完成的体验
 
@@ -25,11 +25,11 @@ Final Fighterz 复用[救驾](https://github.com/jiujiastudy/jiujiastudy)已有�
 
 ## 固定代码与复用 profile 分开处理
 
-默认代码来源是 `skills/final-fighterz/backend.lock.json` 锁定的 revision。`bootstrap` 校验源码归档的 SHA256，再建立独立缓存；也支持 `bootstrap --archive PATH` 提供匹配的离线归档。默认不自动选取用户电脑上任意版本的救驾代码，避免实际加载版本偏离已核查的接口。
+默认代码来源是 `skills/final-fighterz/backend.lock.json` 锁定的 revision。`bootstrap` 校验源码归档的 SHA256，再建立独立缓存；也支持 `bootstrap --archive PATH` 提供匹配的离线归档。默认不自动选取用户电脑上任意版本的连接模块，避免实际加载版本偏离已核查的接口。
 
 开发者仍可显式使用 `--backend-dir` 或 `EXAM_REVIEW_BACKEND` 指向其他代码。这个覆盖不代表该代码经过固定版本验证，不作为普通用户的默认安装步骤。
 
-已有救驾 profile 中的配置、课程元信息和会话优先复用，不需要因为代码缓存独立而重新登录。复用时不迁移或改写其配置与课程元信息。必要登录由高层入口发起，上游模块会更新所选 profile 的会话，因此“复用配置”不等于承诺登录过程零写入。没有可用配置时，`download --site URL` 通过本项目连接模块建立专用档案；低层 `setup` 保留作诊断入口。
+已有连接档案 profile 中的配置、课程元信息和会话优先复用，不需要因为代码缓存独立而重新登录。复用时不迁移或改写其配置与课程元信息。必要登录由高层入口发起，上游模块会更新所选 profile 的会话，因此“复用配置”不等于承诺登录过程零写入。没有可用配置时，`download --site URL` 通过本项目连接模块建立专用档案；低层 `setup` 保留作诊断入口。
 
 令牌和会话不进入复习文档、命令参数、示例或仓库。Canvas token 替代路径通过 `backend token-set` 的 stdin 接收；它不适用于 Moodle。
 

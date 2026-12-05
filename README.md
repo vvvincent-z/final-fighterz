@@ -66,9 +66,9 @@ python scripts/install.py --agent claude
 
 浏览器登录缺少依赖时，助手会根据命令返回的 `dependency_commands`，先检查可复用的宿主运行库，再补齐登录所需的 Playwright、Chromium 等必要组件，不安装全部上游依赖。PDF 提取使用的 `pypdf` 是可选依赖，也可以使用环境里已有的 PDF 读取工具；扫描件与公式仍需检查实际页面。
 
-下载适配器复用[救驾](https://github.com/jiujiastudy/jiujiastudy)已有的 `cc_session` 登录、Canvas/Moodle 客户端、课程元信息和 Moodle 结构解析。Final Fighterz 接入指定课程的下载与本地复习流程，这些底层能力来自上游。
+**CourseBridge（课程连接层）** 是本项目对课程连接能力的统一展示名，集成第三方的 `cc_session` 登录、Canvas/Moodle 客户端、课程元信息和 Moodle 结构解析，再接入指定课程下载与本地复习。底层来源与许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
 
-默认代码依赖只使用 `backend.lock.json` 锁定 revision、经归档 SHA256 校验建立的独立缓存，不自动选取用户电脑上任意版本的救驾代码，也不把上游学习 skill 注册到宿主。可以使用匹配的离线 archive；`--backend-dir` 或 `EXAM_REVIEW_BACKEND` 只用于显式开发覆盖。代码版本固定不妨碍复用已有救驾 profile 中的配置、课程元信息与登录会话；配置和元信息不迁移改写，明确发起重新登录时会更新所选 profile 的会话。没有配置时才建立本项目专用档案。
+默认代码依赖只使用 `backend.lock.json` 锁定 revision、经归档 SHA256 校验建立的独立缓存，不自动选取用户电脑上任意版本的连接模块，也不把上游学习 skill 注册到宿主。可以使用匹配的离线 archive；`--backend-dir` 或 `EXAM_REVIEW_BACKEND` 只用于显式开发覆盖。代码版本固定不妨碍复用已有连接档案 profile 中的配置、课程元信息与登录会话；配置和元信息不迁移改写，明确发起重新登录时会更新所选 profile 的会话。没有配置时才建立本项目专用档案。
 
 需要登录时，`download` 启动上游浏览器登录流程并返回 `awaiting_login`（底层登录状态可能为 `waiting`），由你在学校窗口完成登录；你说“已登录”后，助手执行 `backend login-check` 确认成功，再带着原来的课程和目录参数继续 `download`。等待登录不代表登录成功，也不直接照抄上游的 `login --check` 命令。网络异常或资源无权限会按实际问题处理，不反复让你登录。连接信息不写进复习文档，令牌不应放进命令参数、示例或 Git 仓库。调用关系和验证边界见[下载集成说明](docs/download-integration.md)。
 
@@ -122,8 +122,10 @@ python -m unittest discover -s tests -v
 
 CLI、本地材料和示例的验证不等于真实学校网站验证。目前未宣称完成真实学校账号下的 Canvas/Moodle 下载验收，也未宣称完成 Codex、Claude Code 所有安装环境的端到端测试。
 
-本地 Windows / Python 3.14.6 已运行 63 项测试：62 项通过，1 项因符号链接权限跳过。独立代理已用四份原始示例资料生成复习文档，59 处来源引用检查通过。具体操作和未验证范围见[验收记录](docs/validation.md)。
+本地 Windows / Python 3.14.6 已运行 95 项测试：94 项通过，1 项因符号链接权限跳过。独立代理已用四份原始示例资料生成复习文档，59 处来源引用检查通过。具体操作和未验证范围见[验收记录](docs/validation.md)。
 
 ## 第三方依赖
 
-课程网站下载适配器依赖上游下载模块，其上游采用 **PolyForm 非商业许可**，作为独立依赖保留自己的 LICENSE。项目本体与该依赖的许可分别说明；不要将上游适配器描述成 MIT 组件。固定版本、来源和随附许可应以项目的第三方声明及适配器目录为准。
+CourseBridge 的课程网站连接与资料下载能力基于 [jiujiastudy](https://github.com/jiujiastudy/jiujiastudy) 项目的相关模块，感谢原项目提供的基础。
+
+本项目原创代码采用 MIT 许可，该第三方依赖保留其 **PolyForm 非商业许可**与原始版权声明。具体来源、固定版本和许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
