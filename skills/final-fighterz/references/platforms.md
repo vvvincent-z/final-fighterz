@@ -53,7 +53,7 @@ The other high-level states are `needs_site`, `needs_course_selection`, `downloa
 
 For low-level `sync --output-dir DIR`, `DIR` is the course source root and returned `course_dir`, with raw materials inside `课件/exam-review-sync/<snapshot>`. High-level `download --destination ROOT` creates independent safe course-code subfolders beneath the root. Inventory each returned course root so explicit destinations remain included in review evidence.
 
-After an installation-plus-review request, continue in the same conversation to inventory, review-type resolution, and the actual review. For a download-only request, stop at the saved originals. The user should not have to perform Python/environment setup manually when the assistant can resolve the missing necessary dependency through available host mechanisms.
+After an installation-plus-review request, continue in the same conversation to inventory and the actual review. For a general request to “make exam-review materials,” automatically use `past-paper` when verified papers exist and `rescue` otherwise; do not stop at a review-type menu. For a download-only request, stop at the saved originals. The user should not have to perform Python/environment setup manually when the assistant can resolve the missing necessary dependency through available host mechanisms.
 
 No standalone download queue or worker is exposed by this project. Use foreground or host-supported asynchronous execution and report observed progress. Do not claim that a command is downloading in the background merely because the tool yielded a running session.
 
@@ -64,7 +64,7 @@ No standalone download queue or worker is exposed by this project. Use foregroun
 
 Saved HTML does not establish that all embedded images, linked assets, or mathematical rendering resources are available offline. Record these acquisition/readability boundaries rather than claiming this integration makes complete offline copies of web pages. The download behavior itself is preserved in this integration update.
 
-Do not deliver a complete-course review while acquisition gaps remain unresolved. Explain the boundary and offer missing sources or the concrete narrower scope of already-downloaded files. Once the user chooses that scope, retain it and continue; do not repeatedly stop on the same accepted Moodle coverage warning. State the limits in the review and preserve the acquisition record.
+For a broad request to download course materials and produce a review, continue from successfully downloaded and readable sources when they support a useful result, even if acquisition is partial. Do not describe that result as complete or comprehensive. Report exact downloaded counts, types, and gaps in the review and final response; a Markdown inventory is supplementary and cannot replace the actual local materials folder or the review. Ask for a scope decision only when a missing resource is essential to a specific requested result, no useful sources remain, or the course is ambiguous. Moodle's `complete=false` status alone does not block useful work. Preserve the acquisition record.
 
 After acquisition, use the local course inventory as review evidence. Do not substitute general web content for missing lecture pages, questions, or official solutions. Download status and reviewed local coverage are different facts and should be reported accurately.
 

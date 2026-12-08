@@ -8,7 +8,10 @@ This project has one user-facing skill: `skills/final-fighterz`. Its scope is co
 - An existing skill is protected by default. Use `--update` only for an authorized update; the installer backs up outside the skills directory. `--skills-dir` and `--backup-dir` select custom locations.
 - Reuse the existing course, local directory, download connection, and review type. Ask only for genuinely missing information.
 - For website-backed work, download the selected course, inventory local sources, resolve the review type once, then read and write the review. A local-only request skips website setup.
-- Offer `knowledge`, `rescue`, and `custom`; offer `past-paper` only when the local documents have been verified as papers. An explicit user choice needs no repeated menu.
+- Treat “connect to Canvas, download [course] materials, and make the review” as authorization for the full workflow. If the user does not name a review type, inventory first, then choose `past-paper` when verified past papers exist or `rescue` otherwise; do not stop for the type menu.
+- For a broad course-review request, use all successfully downloaded, readable sources and finish a useful review when the available set supports one. Record failed, unsupported, oversized, and unreadable materials with their actual status. Ask before proceeding only when a missing item is essential to the user's specific request, no useful sources remain, or ambiguity prevents selecting a course.
+- Final delivery must link both the actual local course-materials folder and the finished review document. An inventory/index Markdown file may be an optional aid; it does not replace the downloaded files or the review.
+- Offer `knowledge`, `rescue`, and `custom` when the user asks to choose a review type. For a general request to produce review materials, auto-select `past-paper` when verified local papers exist and `rescue` otherwise. Offer `past-paper` only when the local documents have been verified as papers. An explicit user choice needs no repeated menu.
 - Default to Markdown with Chinese explanations and preserved English questions. Do not ask the user to reconfirm these defaults.
 - When the user explicitly chooses already-downloaded files as the scope, continue within that scope and retain its limits. Do not repeatedly stop on the same accepted Moodle coverage warning.
 

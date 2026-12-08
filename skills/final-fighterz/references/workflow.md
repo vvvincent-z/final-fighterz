@@ -17,9 +17,10 @@ Select only the commands and supported arguments needed for the request. Read th
 
 - **Local materials already supplied:** resolve that folder and inventory it. Website setup is unnecessary for a local-only request.
 - **Website-backed course review:** prefer `download` for the requested course before inventory, unless the user explicitly chose the existing local snapshot. Carry the original goal through connection, login, course selection, and download; do not stop after installation or require a new user request. Use the adapter only to obtain course materials, without routing to another learning skill.
+- A request that combines website acquisition and “make/produce exam-review materials” authorizes the end-to-end flow. If it names a course and asks for a review without choosing a type, inventory first and select `past-paper` when verified local past papers exist or `rescue` otherwise; do not ask the review-type menu.
 - **Missing download adapter:** use `bootstrap` once to cache the revision pinned in `backend.lock.json` and verify the archive SHA256 without registering another skill. `bootstrap --archive PATH` accepts the matching offline archive. The default is this pinned independent cache, not any installed upstream code the assistant happens to discover. `--backend-dir` or `EXAM_REVIEW_BACKEND` is only an explicit development override.
 - **First website connection:** let `download` reuse the existing profile and authentication or establish the missing connection. Ask only for a missing website URL; use `--site URL` and detect the platform rather than asking the user to choose Canvas/Moodle. Low-level `setup` remains available for diagnostics but is not a separate user onboarding task. Configuration and course metadata are not migrated or rewritten during profile reuse; an explicitly initiated login can update the selected profile's session. No upstream skill or doctor flow is invoked. If authentication is unusable, enter the original browser login instead of repeatedly requesting a token. The stdin-based `backend token-set` path is only an explicit Canvas-token alternative.
-- **Connection expired or acquisition failed:** report the precise failed step and what is needed to continue. Do not restart all configuration. If the requested review depends on missing files, ask whether the user wants to supply them or use a clearly identified existing local snapshot.
+- **Connection expired or acquisition failed:** report the precise failed step and what is needed to continue. Do not restart all configuration. If some files failed, are too large, or unsupported, keep the acquisition record and continue a broad review using the successful readable files when they support useful work. Ask for input only if a missing file is essential to a specific requested result, no useful sources remain, or the course selection is ambiguous.
 
 When browser login returns `dependency_commands`, first check whether available host libraries can be used by the helper. If not, install only the reported login requirements, including Playwright/Chromium as needed, then retry the login. Do not install the upstream project's entire dependency list. The CLI configures UTF-8 output itself; no separate console-encoding onboarding is required.
 
@@ -31,7 +32,7 @@ When browser login returns `dependency_commands`, first check whether available 
 4. If checking still reports waiting or failure, retain the actual state and explain the specific next step. An open window, saved cookie file, or zero exit code alone is not proof of login.
 5. If several courses exist and neither one course nor all courses were requested, show a concise actual course table. Ask the user to select one or all. An explicit unique course proceeds without another selection prompt; `--all-courses` requires the user's explicit all-course request.
 6. Treat `--destination ROOT` as the materials root; each course has its own subdirectory. Without it, reuse an existing profile's root. For a new profile, default to `FinalFighterz` under the system's real Desktop, using upstream `desktop_dir` so Windows/OneDrive redirects are respected. Do not ask the user to reselect a destination already stated.
-7. Inspect the download result and per-course paths/coverage. For a review request, continue to local inventory and the retained review type. For a pure download request, deliver the original-file locations and actual acquisition limits, then stop without a review-type menu.
+7. Inspect the download result and per-course paths/coverage. For a review request, continue to local inventory and the retained type or automatic route (`past-paper` with verified papers, otherwise `rescue`). For a pure download request, deliver the original-file locations and actual acquisition limits, then stop without a review-type menu.
 
 Do not hard-code a school, login method specific to one institution, or an expected course count. The user only needs to supply missing site information, complete necessary school authentication, and choose a course/destination when that choice is needed. Handle available interpreters and missing necessary dependencies yourself through the host's normal mechanisms.
 
@@ -45,7 +46,7 @@ Handle the high-level result rather than guessing the next step:
 | `awaiting_login` | User login, `backend login-check`, then rerun the retained `download` arguments |
 | `needs_course_selection` | Show the returned course table and ask for one/all only if not already specified |
 | `downloaded` | Inspect per-course paths and coverage, then inventory/review or finish a download-only request |
-| `partial` | Report per-course gaps and continue only within the user's resolved or explicitly narrowed scope |
+| `partial` | Record per-course gaps; continue a broad review from successful readable sources when useful evidence remains, and disclose the coverage boundary |
 
 Worker authentication failures use `needs_login` with `recover_with=login`. Recover those through login. `connection_error` and `access_denied` represent different problems; report and handle the actual connection/access issue instead of repeatedly opening login windows. Preserve returned `dependency_commands` when resolving a missing dependency.
 
@@ -55,7 +56,7 @@ CourseBridge is the display name of the course connection layer. This integratio
 
 `sync --course NAME` remains a low-level single-course entry point. It refreshes the course list; its JSON contains `complete`, `coverage`, `errors`, `warnings`, and `course_dir`. With `sync --output-dir DIR`, `DIR` is that course's source root and returned `course_dir`; raw materials are saved under `DIR/课件/exam-review-sync/<snapshot>`. High-level `download --destination ROOT` creates an independent safe course-code subfolder under `ROOT` for each selected course and uses it as that course root. Use the returned per-course roots for inventory so a chosen destination does not drop sources from the review.
 
-Acquisition status is saved in `course_dir/.exam-review/acquisition.json` and carried into the later manifest. Do not erase or ignore it by preparing a new handoff. Do not infer full coverage merely because some files exist. Preserve the distinction between successful downloads, skipped files, failures, and local-only sources. A failed or incomplete acquisition that affects the requested scope is a source gap: identify it and ask whether the user wants to supply the missing material or explicitly reduce the scope. Moodle always reports `complete=false` under the current adapter because full course-text coverage is unsupported. Offer the concrete option to review only the already-downloaded files. Once the user accepts that scope, record it in `--request` and the review's coverage section, then continue without repeatedly stopping on the same accepted warning. The acquisition record remains intact. Limit acquisition to the requested course; do not enroll, submit assignments, post messages, or modify the course website.
+Acquisition status is saved in `course_dir/.exam-review/acquisition.json` and carried into the later manifest. Do not erase or ignore it by preparing a new handoff. Preserve the distinction between successful downloads, skipped files, failures, and local-only sources. For a broad request to download course materials and make a review, successful readable files are the working scope when they support a useful result; do not ask the user to re-approve that scope merely because some resources failed. Report exact gaps (including unsupported or oversized media) inside the review and in the final response, and describe the deliverable as based on the available files rather than comprehensive. Ask before proceeding only when a missing resource is essential to a specific requested result, no useful sources remain, or the course is ambiguous. Moodle always reports `complete=false` under the current adapter because full course-text coverage is unsupported; this alone does not block a useful review. The acquisition record remains intact. Limit acquisition to the requested course; do not enroll, submit assignments, post messages, or modify the course website.
 
 ## 2. Inventory local sources before selecting a type
 
@@ -79,7 +80,7 @@ An inventory entry is not proof that every page was read. Record actual reviewed
 
 ## 3. Resolve the review type once
 
-If the user already chose a type or gave a sufficiently specific request, proceed with it. Otherwise, after inventory, ask one concise question, for example:
+If the user chose a type, proceed with it. For a general request to produce exam-review materials, inspect the sources and automatically use `past-paper` when verified papers exist or `rescue` otherwise. If neither condition applies and the user has not asked for a review deliverable, ask one concise question, for example:
 
 > 资料已盘点。你想做哪种复习：①知识点精讲，结合讲义和 assignment 例题；②综合考前急救，由我按现有资料组合；③自定义要求？
 
@@ -114,7 +115,7 @@ If a mock quiz is requested without a specified count, use five questions ground
 
 Require verified local papers. State which papers and questions are covered. Group questions by type when useful, retain the year and question number, and explain recognition cues, calculations, and solution steps. After the worked solution, explain the knowledge needed and cite the specific lecture page or slide supporting it. An assignment can be a supporting example but must retain its correct source label.
 
-If lectures are absent or a required question is unreadable, identify the gap and ask how the user wants to proceed. A user's explicit choice to review papers without lecture links is allowed; retain that limitation in the deliverable instead of inventing sources.
+If lectures are absent and the user requires lecture links, or a specific requested question is unreadable, identify the gap and ask how the user wants to proceed. For a general paper review, solve the readable questions and state that lecture-linked knowledge references were unavailable; never invent sources.
 
 ### Prepare the agent handoff
 
@@ -147,7 +148,7 @@ Quote or show enough of a question to make the solution understandable without r
 
 When analyzing several years, state both count and actual coverage, for example “4 papers from 2022–2025.” Distinguish a topic appearing in three supplied papers from three questions in one paper. Use marks only when the source supplies them. Do not infer difficulty, trends, future probabilities, or guaranteed topics without evidence.
 
-If an equation, scan, table, chart label, handwritten part, or question value cannot be read reliably, pause before drafting or saving the review. Report the precise filename, page/slide, and missing part. Ask for a clearer copy or the user's preference. Do not silently skip the issue or deliver partial material while that decision is pending. Resume once the user supplies the missing content or explicitly authorizes a revised scope.
+If a specific requested question, equation, scan, table, chart label, handwritten part, or value cannot be read reliably, pause work on that dependent part. Report the precise filename, page/slide, and missing content, and ask for a clearer copy or the user's preference. For a broad review, continue with the remaining readable sources if they support a useful document; identify the unreadable parts and avoid claims that depend on them. Do not silently invent missing content.
 
 ## 5. Compose and verify the requested document
 
@@ -180,4 +181,4 @@ python "<skill-dir>/scripts/exam_review.py" check --manifest "MANIFEST_JSON" --d
 
 Inspect the result and correct relevant structural issues. This checks citation syntax and manifest references; it does not establish the correctness of an explanation, a calculation, or the cited page's meaning. For Word/PDF, retain source mapping during export and inspect citations in the rendered output; do not claim that this Markdown checker validates a binary document.
 
-In the final response, link the deliverable, state its language and format, and summarize actual source and paper-year coverage. Mention relevant accepted limitations and any rendering check that could not be completed. Do not claim a full website sync, a full-course review, or an official answer without the corresponding evidence. Do not update a study dashboard, produce a weekly report, or register the output elsewhere unless the user separately requested it.
+In the final response to a website-backed review, give separate direct links to the actual local course-materials folder and the finished review document. Include the folder's absolute path when a clickable directory link is unsupported. A generated Markdown inventory/index is optional and must never stand in for either the downloaded source files or the review. Summarize actual downloaded file counts/types and paper-year coverage; identify failed, oversized, unsupported, or unreadable materials. Mention any rendering check that could not be completed. Do not claim a full website sync, a full-course review, or an official answer without evidence. Do not update a study dashboard, produce a weekly report, or register the output elsewhere unless the user separately requested it.
