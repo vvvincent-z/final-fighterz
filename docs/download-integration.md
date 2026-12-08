@@ -47,6 +47,7 @@ python skills/final-fighterz/scripts/exam_review.py download
 | `--course NAME` | 用户指定的课程代码或名称 |
 | `--all-courses` | 用户明确要求全部课程时使用，不因课程有多门就自动启用 |
 | `--destination ROOT` | 用户选择的资料根目录，每课仍有独立子目录 |
+| `--resource-scope CATEGORY` | 预览后选择 `documents`、`slides`、`assignments`、`recordings`、`other` 或 `all`；可重复传入多个类别 |
 | `--home` / `--backend-dir` | 指定档案或显式开发依赖覆盖，普通用户不必配置 |
 
 先复用已有认证；没有可用认证时自动调用上游浏览器登录。高层返回 `awaiting_login`（底层登录可能为 `waiting`）时，用户在该学校登录窗口自己完成账号、密码和必要验证。助手等待用户返回，不把窗口打开或进程返回当作成功，也不反复索要 Canvas token。Token 仅是用户明确选择的替代路径。
@@ -59,7 +60,7 @@ python skills/final-fighterz/scripts/exam_review.py backend login-check
 
 确认认证成功（上游 `cc_session.check` 状态为 `ok`/`done`，包装结果 `authenticated=true`）后，带着原来的 `download` 参数继续。课程、全部课程要求、目录和档案不丢失，不要求用户从头配置。仍在等待或失败时保留实际状态，不凭 cookie 文件存在判断成功。
 
-已指定课程就直接匹配；有多门课且未指定范围时，才显示实际课程表，询问选一门还是全部。目标目录默认为已有档案的 root；新档案使用上游 `desktop_dir` 识别系统实际桌面，在其中建立 `FinalFighterz`，包含 Windows/OneDrive 重定向。`--destination ROOT` 指定资料根目录，课程使用各自安全代码子文件夹。低层 `sync --output-dir DIR` 则把 `DIR` 作为单课根目录，原件放在 `DIR/课件/exam-review-sync/<snapshot>`，返回 `course_dir=DIR`；后续盘点这个返回位置，避免指定下载目录后漏源。
+已指定课程就直接匹配；有多门课且未指定范围时，才显示实际课程表，询问选一门还是全部。选定课程后先读取资源目录及文件元数据，不复制文件。若资源超过 30 项或出现录播/其他资源，先列出文档、作业子集、录播、其他资源的数量和示例，并等待用户选择。默认下载全部可直接获取的文档（PPT/PDF、作业及答案、历年卷和可读页面），跳过录播与其他非文档附件；“全部”指适配器支持直接下载的类别。外部网站、互动测验等不能直接下载的资源会标记为缺口。用户明确指定范围时跳过询问。目标目录默认为已有档案的 root；新档案使用上游 `desktop_dir` 识别系统实际桌面，在其中建立 `FinalFighterz`，包含 Windows/OneDrive 重定向。`--destination ROOT` 指定资料根目录，课程使用各自安全代码子文件夹。低层 `sync --output-dir DIR` 则把 `DIR` 作为单课根目录，原件放在 `DIR/课件/exam-review-sync/<snapshot>`，返回 `course_dir=DIR`；后续盘点这个返回位置，避免指定下载目录后漏源。
 
 包装器提供的动作叫 `backend login-check`，不要把上游说明中的 `login --check` 原样交给包装器执行。安装后的命令路径从 skill 实际目录解析，不要求用户回到原仓库。
 
@@ -72,6 +73,10 @@ python skills/final-fighterz/scripts/exam_review.py backend login-check
 | `needs_site` | 只询问缺少的网站网址，保留其余要求 |
 | `awaiting_login` | 等用户登录，检查成功后带原参数继续 |
 | `needs_course_selection` | 用实际课程表让用户选一门或全部 |
+| `needs_material_selection` | 展示实际分类数量与示例，说明默认文档范围和不可直接获取项，等待用户选择后再下载 |
+| `resource_preview_incomplete` | 资源清单读取有错误；尚未开始下载，先报告失败步骤 |
+| `resource_preview_failed` | 预览命令运行失败；尚未开始下载，报告实际错误 |
+| `no_materials_found` | 没发现可下载资料；尚未开始下载 |
 | `downloaded` | 核查每课路径与覆盖，进入复习或交付纯下载结果 |
 | `partial` | 保留每课缺口，补充资料或按用户明确缩小的范围继续 |
 

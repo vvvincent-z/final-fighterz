@@ -87,7 +87,7 @@ def bootstrap(archive_path=None):
     if archive_path:
         data = Path(archive_path).read_bytes()
     else:
-        req = urllib.request.Request(lock['url'], headers={'User-Agent': 'final-fighterz/0.2.1'})
+        req = urllib.request.Request(lock['url'], headers={'User-Agent': 'final-fighterz/0.2.2'})
         with urllib.request.urlopen(req, timeout=30) as response:
             data = response.read(20 * 1024 * 1024 + 1)
         if len(data) > 20 * 1024 * 1024:
